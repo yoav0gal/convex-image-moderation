@@ -257,6 +257,27 @@ describe("openai", () => {
     });
   });
 
+  test("can leave photos out", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    const fetch = answer(false, 0);
+    vi.stubGlobal("fetch", fetch);
+    const { t, moderation } = setup({
+      policy: { models: [nsfw(), openai({ reads: ["text"] })] },
+    });
+    await t.action(async (ctx) => {
+      await moderation.check(ctx, "photo", {
+        text: "hello",
+        image: new Uint8Array([0xff, 0xd8, 0xff]).buffer,
+      });
+    });
+    const [[, request]] = fetch.mock.calls as unknown as [
+      [string, RequestInit],
+    ];
+    expect(JSON.parse(request.body as string).input).toEqual([
+      { type: "text", text: "hello" },
+    ]);
+  });
+
   test("says what is missing without a key", async () => {
     await expect(ask()).rejects.toThrow("openai() needs OPENAI_API_KEY");
   });
@@ -480,7 +501,7 @@ test("limits that make no sense fail right away", () => {
     "Moderation limits go from 0 to 1, not 90",
   );
   expect(() => custom(countWords, { reads: [], block: { words: 1 } })).toThrow(
-    "has to read something",
+    "has to read",
   );
   expect(() => custom(countWords, { reads: ["text"] })).toThrow(
     "would allow everything",

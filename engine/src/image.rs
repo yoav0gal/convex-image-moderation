@@ -1,5 +1,6 @@
 //! Decodes untrusted JPEG, PNG and WebP bytes into the squares the model reads.
 
+use crate::color::{is_ordinary_png, is_ordinary_profile};
 use crate::model::SIDE;
 use std::io::Cursor;
 
@@ -80,6 +81,9 @@ fn jpeg(bytes: &[u8]) -> Result<Rgb, Error> {
     // A progressive file buffers every coefficient, whatever size we ask for.
     let limit = if info.coding_process == CodingProcess::DctProgressive { MAX_BUFFERED_PIXELS } else { MAX_PIXELS };
     guard(info.width.into(), info.height.into(), limit)?;
+    if decoder.icc_profile().is_some_and(|icc| !is_ordinary_profile(&icc)) {
+        return Err(Error::Unsupported);
+    }
     // Twice the model's size leaves detail for the final resize, unless the shape makes that too big.
     let mut scale = |side: usize| {
         let (width, height) = decoder.scale(side as u16, side as u16)?;
@@ -115,6 +119,9 @@ fn png(bytes: &[u8]) -> Result<Rgb, Error> {
     if info.animation_control.is_some() {
         return Err(Error::Animated);
     }
+    if !is_ordinary_png(info) || info.icc_profile.as_deref().is_some_and(|icc| !is_ordinary_profile(icc)) {
+        return Err(Error::Unsupported);
+    }
     let (width, height, interlaced) = (info.width as usize, info.height as usize, info.interlaced);
     let turn = info.exif_metadata.as_deref().map_or(Turn::default(), Turn::from_exif);
     guard(width, height, if interlaced { MAX_BUFFERED_PIXELS } else { MAX_PIXELS })?;
@@ -140,6 +147,9 @@ fn webp(bytes: &[u8]) -> Result<Rgb, Error> {
     let (width, height) = decoder.dimensions();
     let (width, height) = (width as usize, height as usize);
     guard(width, height, MAX_BUFFERED_PIXELS)?;
+    if decoder.icc_profile()?.is_some_and(|icc| !is_ordinary_profile(&icc)) {
+        return Err(Error::Unsupported);
+    }
     let turn = decoder.exif_metadata().ok().flatten().map_or(Turn::default(), |exif| Turn::from_exif(&exif));
     let channels = if decoder.has_alpha() { 4 } else { 3 };
     let mut pixels = vec![0; decoder.output_buffer_size().ok_or(Error::TooLarge)?];

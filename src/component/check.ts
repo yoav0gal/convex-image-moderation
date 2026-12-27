@@ -149,21 +149,26 @@ async function ask(
       if (!content.text) return null;
       return await decide(model.model, model.rules, content.text);
     case "openai":
-      return await openai(model, content);
+      return await openai(model, only(content, model.reads));
     case "custom": {
       const handle = model.handle as FunctionHandle<
         "action",
         Content,
         Record<string, number>
       >;
-      const { text, image } = content;
-      const scores = await ctx.runAction(handle, {
-        ...(model.reads.includes("text") && { text }),
-        ...(model.reads.includes("image") && { image }),
-      });
-      return { scores };
+      return {
+        scores: await ctx.runAction(handle, only(content, model.reads)),
+      };
     }
   }
+}
+
+/** Leaves out what a model did not ask for, so it cannot leak there. */
+function only({ text, image }: Content, reads: Kind[]): Content {
+  return {
+    ...(reads.includes("text") && { text }),
+    ...(reads.includes("image") && { image }),
+  };
 }
 
 /** Asks a decision model for the probability that each rule holds. */
@@ -173,9 +178,10 @@ async function decide(
   text: string,
 ): Promise<Scored> {
   const token = await getServiceToken("ai-gateway").catch((error: Error) => {
-    if (!/AiGateway(Disabled|Unavailable)/.test(error.message)) throw error;
+    if (!/AiGateway(Disabled|Unavailable)|authenticated/.test(error.message))
+      throw error;
     throw new ConvexError(
-      "rules() uses the Convex AI Gateway, which this deployment cannot reach. It needs a paid Convex plan.",
+      "rules() uses the Convex AI Gateway, which this deployment cannot reach. It needs a paid Convex plan, and a login for local development.",
     );
   });
   const questions = Object.fromEntries(

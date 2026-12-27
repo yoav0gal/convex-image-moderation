@@ -78,7 +78,7 @@
   "types": "./dist/client/index.d.ts",
   "module": "./dist/client/index.js",
   "peerDependencies": {
-    "convex": "^1.52.0"
+    "convex": "^1.47.0"
   },
   "dependencies": {
     "@convex-dev/workpool": "^0.5.1",

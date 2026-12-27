@@ -85,7 +85,12 @@ export const vModel = v.union(
     rules: v.record(v.string(), v.string()),
     ...limits,
   }),
-  v.object({ type: v.literal("openai"), model: v.string(), ...limits }),
+  v.object({
+    type: v.literal("openai"),
+    model: v.string(),
+    reads: v.array(vKind),
+    ...limits,
+  }),
   v.object({
     type: v.literal("custom"),
     handle: v.string(),

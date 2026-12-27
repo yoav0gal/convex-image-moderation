@@ -32,6 +32,8 @@ const { decision } = await moderation.check(ctx, "avatar", { image });
 npm install convex-moderation
 ```
 
+It needs Convex 1.47 or newer.
+
 ```ts
 // convex/convex.config.ts
 import { defineApp } from "convex/server";
@@ -130,7 +132,8 @@ cannot infer in a circle.
 Three things keep unchecked content hidden:
 
 - **Hide it again on every edit.** Set `visible: false` and submit the same ID.
-  That replaces the content, and a late result for the old one is ignored.
+  That replaces the content and its decision, even a moderator's, and a late
+  result for the old one is ignored. To make a block final, refuse the edit.
 - **Keep `onDecision` simple.** If it throws, its writes are undone and the
   error is logged, but the decision stands and it is not called again.
 - **Ask when it matters.** `moderation.get(ctx, "post", id)` always has the
@@ -173,7 +176,8 @@ queue.
 Models in a policy run in order and stop at the first `block`, so put the free
 ones first. Each one gets only the text or image it reads. **Photos stay in your
 deployment only while `nsfw()` is the only model that reads them.** `openai()`
-sends OpenAI every photo that `nsfw()` did not block.
+sends OpenAI every photo that `nsfw()` did not block, unless you write
+`openai({ reads: ["text"] })`.
 
 | Model      | Reads        | Runs on                                                                                       | Needs              |
 | ---------- | ------------ | --------------------------------------------------------------------------------------------- | ------------------ |
@@ -274,7 +278,8 @@ Read this before you rely on it.
 - It reads JPEG, PNG and WebP up to 10 MB. JPEG and PNG can have 50 million
   pixels. WebP, progressive JPEG and interlaced PNG can have up to 8 million, or
   fewer with transparency or full color detail. GIF, HEIC and AVIF go to review,
-  and so do animations and shapes longer than about 7:1.
+  and so do animations, shapes longer than about 7:1, and photos with an unusual
+  color profile, such as most CMYK files.
 - `rules()` uses an alpha API of the Convex AI Gateway, which may change.
 
 ## How it works

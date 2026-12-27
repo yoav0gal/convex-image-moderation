@@ -61,8 +61,7 @@ export type CategoryLimits = {
   block?: Record<string, number>;
 };
 
-type Reads = { text: boolean; image: boolean };
-type ModelSpec = Reads & { resolve: () => Promise<Model> };
+type ModelSpec = { reads: Kind[]; resolve: () => Promise<Model> };
 
 /**
  * Scores sexual content in images with a model that runs inside your own
@@ -70,7 +69,7 @@ type ModelSpec = Reads & { resolve: () => Promise<Model> };
  */
 export function nsfw({ review = 0.5, block = 0.85 }: Limits = {}): ModelSpec {
   const limits = checked({ review: { nsfw: review }, block: { nsfw: block } });
-  return spec({ text: false, image: true }, async () => ({
+  return spec(["image"], async () => ({
     type: "nsfw",
     ...limits,
   }));
@@ -91,7 +90,7 @@ export function rules(
   const each = (limit: number) =>
     Object.fromEntries(Object.keys(rules).map((name) => [name, limit]));
   const limits = checked({ review: each(review), block: each(block) });
-  return spec({ text: true, image: false }, async () => ({
+  return spec(["text"], async () => ({
     type: "rules",
     model,
     rules,
@@ -105,12 +104,14 @@ export function rules(
  */
 export function openai({
   model = "omni-moderation-latest",
+  reads = ["text", "image"],
   ...given
-}: CategoryLimits & { model?: string } = {}): ModelSpec {
+}: CategoryLimits & { model?: string; reads?: Kind[] } = {}): ModelSpec {
   const limits = given.review || given.block ? checked(given) : {};
-  return spec({ text: true, image: true }, async () => ({
+  return spec(reads, async () => ({
     type: "openai",
     model,
+    reads,
     ...limits,
   }));
 }
@@ -124,9 +125,7 @@ export function custom(
   { reads, ...limits }: CategoryLimits & { reads: Kind[] },
 ): ModelSpec {
   checked(limits);
-  if (!reads.length) throw new Error("A custom model has to read something");
-  const [text, image] = [reads.includes("text"), reads.includes("image")];
-  return spec({ text, image }, async () => ({
+  return spec(reads, async () => ({
     type: "custom",
     handle: await createFunctionHandle(action),
     reads,
@@ -134,8 +133,10 @@ export function custom(
   }));
 }
 
-function spec(reads: Reads, resolve: () => Promise<Model>): ModelSpec {
-  return { ...reads, resolve };
+function spec(reads: Kind[], resolve: () => Promise<Model>): ModelSpec {
+  if (!reads.length)
+    throw new Error("A model has to read text, images or both");
+  return { reads, resolve };
 }
 
 /** Fails when the app is deployed, rather than letting everything through later. */
@@ -316,18 +317,19 @@ export class Moderation<Name extends string = string> {
   }
 
   async #prepare(name: Name, content: { text?: string; image?: unknown }) {
-    const models = this.#policy(name).models.filter(
-      (model) =>
-        (model.text && content.text !== undefined) ||
-        (model.image && content.image !== undefined),
+    const kinds = (["text", "image"] as const).filter(
+      (kind) => content[kind] !== undefined,
+    );
+    const models = this.#policy(name).models.filter((model) =>
+      kinds.some((kind) => model.reads.includes(kind)),
     );
     // Content no model reads would pass as "allow", so refuse it instead.
-    for (const kind of ["text", "image"] as const) {
-      if (content[kind] !== undefined && !models.some((m) => m[kind])) {
+    for (const kind of kinds) {
+      if (!models.some((model) => model.reads.includes(kind))) {
         throw new Error(`No model in the "${name}" policy reads ${kind}`);
       }
     }
-    if (content.text === undefined && content.image === undefined) {
+    if (!kinds.length) {
       throw new Error("Nothing to moderate: pass text, an image, or both");
     }
     if (content.text !== undefined && content.text.length > MAX_TEXT_LENGTH) {

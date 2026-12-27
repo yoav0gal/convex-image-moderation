@@ -45,6 +45,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             | {
                 block?: Record<string, number>;
                 model: string;
+                reads: Array<"text" | "image">;
                 review?: Record<string, number>;
                 type: "openai";
               }
@@ -196,6 +197,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             | {
                 block?: Record<string, number>;
                 model: string;
+                reads: Array<"text" | "image">;
                 review?: Record<string, number>;
                 type: "openai";
               }

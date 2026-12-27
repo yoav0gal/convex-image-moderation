@@ -3,6 +3,7 @@
 //! The host calls `alloc`, copies the file in, calls `score`, and drops the instance.
 //! A positive result is an [`image::Error`]; zero means `result` holds the score.
 
+mod color;
 mod image;
 mod model;
 mod simd;

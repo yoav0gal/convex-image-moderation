@@ -36,6 +36,8 @@ jobs:
       - name: Generated code is up to date
         run: git diff --exit-code
       - run: npm run test:package
+      - name: The oldest supported Convex
+        run: node scripts/test-package.mjs 1.47.0
 
   engine:
     runs-on: ubuntu-latest

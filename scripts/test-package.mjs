@@ -1,4 +1,5 @@
 // Installs the packed npm tarball in a new app and pushes it to a local backend.
+// Pass a version of Convex to try, or leave it out for the one used here.
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,7 +39,7 @@ writeFileSync(
     type: "module",
     dependencies: {
       "convex-moderation": `file:${filename}`,
-      convex: devDependencies.convex,
+      convex: process.argv[2] ?? devDependencies.convex,
       typescript: "^7.1.2",
       "@types/node": devDependencies["@types/node"],
     },

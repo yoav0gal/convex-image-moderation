@@ -8,3 +8,5 @@ Small images for the tests. All of them are in the public domain.
 - `animated.webp`: two flat colors.
 - `one-frame.png`: a red image that viewers show as blue, because of its one
   animation frame.
+- `venus-in-profile.jpg`: the Venus, but it looks faded until its color profile
+  is applied.
