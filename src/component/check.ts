@@ -53,7 +53,7 @@ export const item = internalAction({
     const outcome = await evaluate(ctx, job.models, content).catch((error) => {
       // Wrong configuration will be just as wrong on the next attempt.
       if (error instanceof ConvexError)
-        throw new NonRetryableError(JSON.stringify(error.data));
+        throw new NonRetryableError(error.message);
       throw error;
     });
     if (outcome.error === "unavailable" && outcome.decision !== "block") {
@@ -79,7 +79,9 @@ async function evaluate(
       continue;
     }
     for (const [category, score] of Object.entries(scored.scores)) {
-      outcome.scores[category] = Math.max(score, outcome.scores[category] ?? 0);
+      const earlier = Object.hasOwn(outcome.scores, category);
+      if (earlier && outcome.scores[category] > score) continue;
+      outcome.scores[category] = score;
     }
     const { decision, reasons } = judge(model, scored);
     if (decision === "allow") continue;
@@ -123,7 +125,11 @@ async function run(
           `The "${model.type}" model gave no score for ${missing.join(", ")}`,
         );
       }
-      if (!Object.values(scored.scores).every((s) => s >= 0 && s <= 1)) {
+      if (
+        !Object.values(scored.scores).every(
+          (s) => Number.isFinite(s) && s >= 0 && s <= 1,
+        )
+      ) {
         throw new Error("Scores go from 0 to 1");
       }
     }

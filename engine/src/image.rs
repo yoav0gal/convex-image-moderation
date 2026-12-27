@@ -81,9 +81,6 @@ fn jpeg(bytes: &[u8]) -> Result<Rgb, Error> {
     // A progressive file buffers every coefficient, whatever size we ask for.
     let limit = if info.coding_process == CodingProcess::DctProgressive { MAX_BUFFERED_PIXELS } else { MAX_PIXELS };
     guard(info.width.into(), info.height.into(), limit)?;
-    if decoder.icc_profile().is_some_and(|icc| !is_ordinary_profile(&icc)) {
-        return Err(Error::Unsupported);
-    }
     // Twice the model's size leaves detail for the final resize, unless the shape makes that too big.
     let mut scale = |side: usize| {
         let (width, height) = decoder.scale(side as u16, side as u16)?;
@@ -97,6 +94,10 @@ fn jpeg(bytes: &[u8]) -> Result<Rgb, Error> {
         return Err(Error::TooLarge);
     }
     let pixels = decoder.decode()?;
+    // Metadata may come right up to the pixels, so it is only complete now.
+    if decoder.icc_profile().is_some_and(|icc| !is_ordinary_profile(&icc)) {
+        return Err(Error::Unsupported);
+    }
     let turn = decoder.exif_data().map_or(Turn::default(), Turn::from_exif);
     let data = match info.pixel_format {
         PixelFormat::RGB24 => pixels,

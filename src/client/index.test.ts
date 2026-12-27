@@ -237,6 +237,12 @@ describe("openai", () => {
     expect(await ask(openai({ block: { hate: 0.7 } }))).toMatchObject({
       decision: "allow",
     });
+    vi.stubGlobal("fetch", answer(false, null as unknown as number));
+    expect(await ask(openai({ block: { hate: 0.7 } }))).toMatchObject({
+      decision: "review",
+      error: "unavailable",
+    });
+    vi.stubGlobal("fetch", answer(true, 0.6));
     // A misspelled category must not pass quietly.
     await expect(ask(openai({ block: { haet: 0.7 } }))).rejects.toThrow(
       "OpenAI does not check text for haet",
