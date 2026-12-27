@@ -1,0 +1,7 @@
+[build]
+target = "wasm32-unknown-unknown"
+
+[target.wasm32-unknown-unknown]
+# A Convex isolate has 64 MiB. Capping memory below that turns an oversized image into
+# a trap the caller can catch, instead of a killed isolate.
+rustflags = ["-C", "target-feature=+simd128,+relaxed-simd", "-C", "link-arg=--max-memory=50331648"]

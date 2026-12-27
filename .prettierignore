@@ -1,0 +1,6 @@
+**/_generated/
+*.tsbuildinfo
+.convex/
+.local/
+dist
+package-lock.json

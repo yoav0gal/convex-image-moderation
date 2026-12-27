@@ -1,0 +1,330 @@
+//! Decodes untrusted JPEG, PNG and WebP bytes into the squares the model reads.
+
+use crate::model::SIDE;
+use std::io::Cursor;
+
+/// Why an image was not scored. The numbers are the wire format `nsfw.ts` reads.
+#[derive(Clone, Copy, Debug)]
+pub enum Error {
+    Unsupported = 1,
+    Corrupt = 2,
+    TooLarge = 3,
+    Animated = 4,
+}
+
+impl From<jpeg_decoder::Error> for Error {
+    fn from(error: jpeg_decoder::Error) -> Self {
+        if matches!(error, jpeg_decoder::Error::Unsupported(_)) { Self::Unsupported } else { Self::Corrupt }
+    }
+}
+
+impl From<png::DecodingError> for Error {
+    fn from(error: png::DecodingError) -> Self {
+        if matches!(error, png::DecodingError::LimitsExceeded) { Self::TooLarge } else { Self::Corrupt }
+    }
+}
+
+impl From<image_webp::DecodingError> for Error {
+    fn from(error: image_webp::DecodingError) -> Self {
+        if matches!(error, image_webp::DecodingError::MemoryLimitExceeded) { Self::TooLarge } else { Self::Corrupt }
+    }
+}
+
+/// JPEG and PNG shrink while they decode, so they can start large.
+const MAX_PIXELS: usize = 50_000_000;
+/// The rest hold every pixel at once.
+const MAX_BUFFERED_PIXELS: usize = 8_000_000;
+/// What a decoded image may still hold after shrinking.
+const MAX_KEPT_PIXELS: usize = 4_000_000;
+/// The longest shape one view may cover. Longer images are split into more views.
+const MAX_ASPECT: f32 = 1.8;
+const MAX_VIEWS: usize = 4;
+
+pub struct Rgb {
+    width: usize,
+    height: usize,
+    data: Vec<u8>,
+    turn: Turn,
+}
+
+pub fn decode(bytes: &[u8]) -> Result<Rgb, Error> {
+    match bytes {
+        [0xff, 0xd8, 0xff, ..] => jpeg(bytes),
+        [0x89, b'P', b'N', b'G', ..] => png(bytes),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => webp(bytes),
+        _ => Err(Error::Unsupported),
+    }
+}
+
+/// Rejects sizes that would not fit in memory and shapes the views could not cover fairly.
+fn guard(width: usize, height: usize, limit: usize) -> Result<(), Error> {
+    let (short, long) = (width.min(height), width.max(height));
+    if short == 0 {
+        Err(Error::Corrupt)
+    } else if width.saturating_mul(height) > limit {
+        Err(Error::TooLarge)
+    } else if long as f32 > short as f32 * MAX_ASPECT * MAX_VIEWS as f32 {
+        Err(Error::Unsupported)
+    } else {
+        Ok(())
+    }
+}
+
+fn jpeg(bytes: &[u8]) -> Result<Rgb, Error> {
+    use jpeg_decoder::{CodingProcess, Decoder, PixelFormat};
+    let mut decoder = Decoder::new(Cursor::new(bytes));
+    decoder.read_info()?;
+    let info = decoder.info().ok_or(Error::Corrupt)?;
+    // A progressive file buffers every coefficient, whatever size we ask for.
+    let limit = if info.coding_process == CodingProcess::DctProgressive { MAX_BUFFERED_PIXELS } else { MAX_PIXELS };
+    guard(info.width.into(), info.height.into(), limit)?;
+    // Twice the model's size leaves detail for the final resize, unless the shape makes that too big.
+    let mut scale = |side: usize| {
+        let (width, height) = decoder.scale(side as u16, side as u16)?;
+        Ok::<_, Error>((width as usize, height as usize))
+    };
+    let (mut width, mut height) = scale(SIDE * 2)?;
+    if width * height > MAX_KEPT_PIXELS {
+        (width, height) = scale(SIDE)?;
+    }
+    if width * height > 2 * MAX_KEPT_PIXELS {
+        return Err(Error::TooLarge);
+    }
+    let pixels = decoder.decode()?;
+    let turn = decoder.exif_data().map_or(Turn::default(), Turn::from_exif);
+    let data = match info.pixel_format {
+        PixelFormat::RGB24 => pixels,
+        PixelFormat::L8 => pixels.iter().flat_map(|&v| [v; 3]).collect(),
+        PixelFormat::L16 => pixels.chunks_exact(2).flat_map(|v| [v[1]; 3]).collect(),
+        PixelFormat::CMYK32 => pixels
+            .chunks_exact(4)
+            .flat_map(|p| [0, 1, 2].map(|c| ((255 - p[c] as u16) * (255 - p[3] as u16) / 255) as u8))
+            .collect(),
+    };
+    Ok(Rgb { width, height, data, turn })
+}
+
+fn png(bytes: &[u8]) -> Result<Rgb, Error> {
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info()?;
+    let info = reader.info();
+    if info.animation_control.is_some_and(|animation| animation.num_frames > 1) {
+        return Err(Error::Animated);
+    }
+    let (width, height, interlaced) = (info.width as usize, info.height as usize, info.interlaced);
+    let turn = info.exif_metadata.as_deref().map_or(Turn::default(), Turn::from_exif);
+    guard(width, height, if interlaced { MAX_BUFFERED_PIXELS } else { MAX_PIXELS })?;
+    let channels = reader.output_color_type().0.samples();
+    let mut shrink = Shrink::new(width, height, channels);
+    if interlaced {
+        let mut pixels = vec![0; reader.output_buffer_size().ok_or(Error::TooLarge)?];
+        reader.next_frame(&mut pixels)?;
+        pixels.chunks_exact(width * channels).for_each(|row| shrink.push(row));
+    } else {
+        while let Some(row) = reader.next_row()? {
+            shrink.push(row.data());
+        }
+    }
+    shrink.finish(turn)
+}
+
+fn webp(bytes: &[u8]) -> Result<Rgb, Error> {
+    let mut decoder = image_webp::WebPDecoder::new(Cursor::new(bytes))?;
+    if decoder.is_animated() {
+        return Err(Error::Animated);
+    }
+    let (width, height) = decoder.dimensions();
+    let (width, height) = (width as usize, height as usize);
+    guard(width, height, MAX_BUFFERED_PIXELS)?;
+    let turn = decoder.exif_metadata().ok().flatten().map_or(Turn::default(), |exif| Turn::from_exif(&exif));
+    let channels = if decoder.has_alpha() { 4 } else { 3 };
+    let mut pixels = vec![0; decoder.output_buffer_size().ok_or(Error::TooLarge)?];
+    decoder.read_image(&mut pixels)?;
+    let mut shrink = Shrink::new(width, height, channels);
+    pixels.chunks_exact(width * channels).for_each(|row| shrink.push(row));
+    shrink.finish(turn)
+}
+
+/// How viewers turn the stored pixels before showing them.
+#[derive(Clone, Copy, Default)]
+struct Turn {
+    transpose: bool,
+    flip_x: bool,
+    flip_y: bool,
+}
+
+impl Turn {
+    /// Reads the orientation tag of a TIFF block, ignoring anything malformed.
+    fn from_exif(exif: &[u8]) -> Self {
+        Self::parse(exif).unwrap_or_default()
+    }
+
+    fn parse(exif: &[u8]) -> Option<Self> {
+        let little = exif.starts_with(b"II");
+        let short = |at: usize| -> Option<usize> {
+            let bytes = exif.get(at..at.checked_add(2)?)?.try_into().ok()?;
+            Some(if little { u16::from_le_bytes(bytes) } else { u16::from_be_bytes(bytes) }.into())
+        };
+        let long = |at: usize| {
+            Some(if little { short(at)? | short(at + 2)? << 16 } else { short(at)? << 16 | short(at + 2)? })
+        };
+        let directory = long(4)?;
+        let entry = (0..short(directory)?).map(|n| directory + 2 + n * 12).find(|&at| short(at) == Some(0x0112))?;
+        let (transpose, flip_x, flip_y) = match short(entry + 8)? {
+            2 => (false, true, false),
+            3 => (false, true, true),
+            4 => (false, false, true),
+            5 => (true, false, false),
+            6 => (true, true, false),
+            7 => (true, true, true),
+            8 => (true, false, true),
+            _ => return None,
+        };
+        Some(Self { transpose, flip_x, flip_y })
+    }
+
+    fn apply(self, square: Vec<u8>) -> Vec<u8> {
+        let Self { transpose, flip_x, flip_y } = self;
+        if !(transpose || flip_x || flip_y) {
+            return square;
+        }
+        let mut out = Vec::with_capacity(square.len());
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let x = if flip_x { SIDE - 1 - x } else { x };
+                let y = if flip_y { SIDE - 1 - y } else { y };
+                let (x, y) = if transpose { (y, x) } else { (x, y) };
+                out.extend_from_slice(&square[(y * SIDE + x) * 3..][..3]);
+            }
+        }
+        out
+    }
+}
+
+/// Averages whole blocks of pixels as rows arrive, and flattens alpha onto white.
+struct Shrink {
+    factor: usize,
+    width: usize,
+    height: usize,
+    channels: usize,
+    rows: usize,
+    sums: Vec<u32>,
+    data: Vec<u8>,
+}
+
+impl Shrink {
+    fn new(width: usize, height: usize, channels: usize) -> Self {
+        // Twice the model's size leaves detail for the final resize, unless the shape makes that too big.
+        let detail = width.min(height) / (SIDE * 2);
+        let budget = (width * height).div_ceil(MAX_KEPT_PIXELS).isqrt();
+        let factor = detail.max(budget).max(1);
+        let (width, height) = (width / factor, height / factor);
+        Shrink {
+            factor,
+            width,
+            height,
+            channels,
+            rows: 0,
+            sums: vec![0; width * 3],
+            data: Vec::with_capacity(width * height * 3),
+        }
+    }
+
+    fn push(&mut self, row: &[u8]) {
+        if self.data.len() == self.width * self.height * 3 {
+            return;
+        }
+        let blocks = row.chunks_exact(self.factor * self.channels);
+        for (sum, block) in self.sums.chunks_exact_mut(3).zip(blocks) {
+            for pixel in block.chunks_exact(self.channels) {
+                let (rgb, alpha) = match *pixel {
+                    [l] => ([l; 3], 255),
+                    [l, a] => ([l; 3], a),
+                    [r, g, b] => ([r, g, b], 255),
+                    [r, g, b, a] => ([r, g, b], a),
+                    _ => unreachable!("decoders emit one to four channels"),
+                };
+                for (sum, value) in sum.iter_mut().zip(rgb) {
+                    *sum += (value as u32 * alpha as u32 + 255 * (255 - alpha as u32)) / 255;
+                }
+            }
+        }
+        self.rows += 1;
+        if self.rows == self.factor {
+            let area = (self.factor * self.factor) as u32;
+            self.data.extend(self.sums.iter().map(|sum| ((sum + area / 2) / area) as u8));
+            self.sums.fill(0);
+            self.rows = 0;
+        }
+    }
+
+    fn finish(self, turn: Turn) -> Result<Rgb, Error> {
+        if self.data.len() != self.width * self.height * 3 {
+            return Err(Error::Corrupt);
+        }
+        Ok(Rgb { width: self.width, height: self.height, data: self.data, turn })
+    }
+}
+
+/// Weights of the source pixels behind each of `SIDE` outputs, for an antialiased bicubic.
+fn filter(start: f32, length: f32, limit: usize) -> Vec<(usize, Vec<f32>)> {
+    let scale = length / SIDE as f32;
+    let stretch = scale.max(1.0);
+    let cubic = |x: f32| match x.abs() {
+        x if x < 1.0 => (1.5 * x - 2.5) * x * x + 1.0,
+        x if x < 2.0 => ((-0.5 * x + 2.5) * x - 4.0) * x + 2.0,
+        _ => 0.0,
+    };
+    (0..SIDE)
+        .map(|i| {
+            let center = start + (i as f32 + 0.5) * scale;
+            let first = (center - 2.0 * stretch).floor().max(0.0) as usize;
+            let last = ((center + 2.0 * stretch).ceil() as usize).min(limit);
+            let mut weights: Vec<f32> = (first..last).map(|p| cubic((p as f32 + 0.5 - center) / stretch)).collect();
+            let total: f32 = weights.iter().sum();
+            weights.iter_mut().for_each(|w| *w /= total);
+            (first, weights)
+        })
+        .collect()
+}
+
+impl Rgb {
+    /// Squares that together cover the whole image, so nothing hides outside a center crop.
+    pub fn views(&self) -> impl Iterator<Item = Vec<u8>> {
+        let (width, height) = (self.width as f32, self.height as f32);
+        let aspect = width.max(height) / width.min(height);
+        let count = ((aspect / MAX_ASPECT).ceil() as usize).clamp(1, MAX_VIEWS);
+        (0..count).map(move |i| {
+            let part = |length: f32| (length * i as f32 / count as f32, length / count as f32);
+            self.turn.apply(if width > height {
+                self.square(part(width), (0.0, height))
+            } else {
+                self.square((0.0, width), part(height))
+            })
+        })
+    }
+
+    /// Stretches one region to `SIDE` × `SIDE`.
+    fn square(&self, (x, width): (f32, f32), (y, height): (f32, f32)) -> Vec<u8> {
+        let columns = filter(x, width, self.width);
+        let rows = filter(y, height, self.height);
+        let mut out = Vec::with_capacity(SIDE * SIDE * 3);
+        // Rows go first so only one shrunken row is ever held.
+        let mut line = vec![0.0f32; self.width * 3];
+        for (first, weights) in &rows {
+            line.fill(0.0);
+            for (row, weight) in self.data.chunks_exact(self.width * 3).skip(*first).zip(weights) {
+                line.iter_mut().zip(row).for_each(|(sum, value)| *sum += *value as f32 * weight);
+            }
+            for (first, weights) in &columns {
+                let mut pixel = [0.5f32; 3];
+                for (source, weight) in line[first * 3..].chunks_exact(3).zip(weights) {
+                    pixel.iter_mut().zip(source).for_each(|(sum, value)| *sum += value * weight);
+                }
+                out.extend(pixel.map(|value| value as u8));
+            }
+        }
+        out
+    }
+}

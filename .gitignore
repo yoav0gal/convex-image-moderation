@@ -1,0 +1,8 @@
+node_modules/
+dist/
+target/
+.local/
+.env.local
+*.tsbuildinfo
+.DS_Store
+engine/weights.bin

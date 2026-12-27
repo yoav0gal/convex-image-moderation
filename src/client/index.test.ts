@@ -1,0 +1,386 @@
+import { convexTest } from "convex-test";
+import {
+  anyApi,
+  defineSchema,
+  defineTable,
+  internalActionGeneric,
+  internalMutationGeneric,
+} from "convex/server";
+import { v } from "convex/values";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+} from "vitest";
+import {
+  custom,
+  customModelArgs,
+  decisionArgs,
+  Moderation,
+  nsfw,
+  openai,
+  rules,
+  vScores,
+  type Outcome,
+  type Policy,
+} from "./index.js";
+import { register } from "../test.js";
+
+const app = {
+  onDecision: internalMutationGeneric({
+    args: decisionArgs,
+    handler: async (ctx, decided) => {
+      await ctx.db.insert("decisions", decided);
+      if (decided.id === "broken") throw new Error("The app has a bug");
+    },
+  }),
+  countWords: internalActionGeneric({
+    args: customModelArgs,
+    returns: vScores,
+    handler: async (_ctx, { text = "" }) => {
+      if (text === "crash") throw new Error("Model is down");
+      return { words: text.split(" ").length / 10 };
+    },
+  }),
+};
+const { onDecision, countWords } = anyApi.app;
+
+function setup(options: { nsfw?: number; policy?: Partial<Policy> } = {}) {
+  const t = convexTest({
+    schema: defineSchema({
+      decisions: defineTable(v.object(decisionArgs)),
+    }),
+    modules: {
+      "./_generated/api.js": async () => ({}),
+      "./app.ts": async () => app,
+    },
+  });
+  const component = register(t, "moderation", { nsfw: options.nsfw });
+  const moderation = new Moderation(component, {
+    policies: {
+      photo: { models: [nsfw()], onDecision, ...options.policy },
+      text: {
+        models: [
+          custom(countWords, { review: { words: 0.5 }, block: { words: 0.8 } }),
+        ],
+        onDecision,
+      },
+    },
+  });
+  const settled = () => t.finishAllScheduledFunctions(vi.runAllTimers);
+  const store = () =>
+    t.run(async (ctx) => await ctx.storage.store(new Blob(["pixels"])));
+  const told = () =>
+    t.run(async (ctx) =>
+      (await ctx.db.query("decisions").collect()).map(
+        ({ id, decision, source }) => [id, decision, source],
+      ),
+    );
+  const get = (policy: "photo" | "text", id: string) =>
+    t.run(async (ctx) => await moderation.get(ctx, policy, id));
+  const list = async (decision?: "pending" | "allow" | "review" | "block") =>
+    (
+      await t.run(
+        async (ctx) =>
+          await moderation.list(ctx, {
+            decision,
+            paginationOpts: { numItems: 10, cursor: null },
+          }),
+      )
+    ).page;
+  return { t, moderation, settled, store, told, get, list };
+}
+
+const words = (count: number) => Array(count).fill("word").join(" ");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("check", () => {
+  test.each([
+    [0.49, "allow", []],
+    [0.5, "review", ["nsfw"]],
+    [0.85, "block", ["nsfw"]],
+  ])("turns a score of %d into %s", async (score, decision, reasons) => {
+    const { t, moderation } = setup({ nsfw: score });
+    const outcome = await t.action(
+      async (ctx) =>
+        await moderation.check(ctx, "photo", { image: new Blob(["pixels"]) }),
+    );
+    expect(outcome).toEqual({ decision, reasons, scores: { nsfw: score } });
+  });
+
+  test("takes a stored file, a blob or bytes", async () => {
+    const { t, moderation, store } = setup();
+    const id = await store();
+    await t.action(async (ctx) => {
+      for (const image of [id, new Blob(["pixels"]), new ArrayBuffer(8)]) {
+        const { decision } = await moderation.check(ctx, "photo", { image });
+        expect(decision).toBe("allow");
+      }
+    });
+  });
+
+  test("never allows what it could not check", async () => {
+    const { t, moderation, store } = setup();
+    const deleted = await store();
+    await t.run(async (ctx) => await ctx.storage.delete(deleted));
+    await t.action(async (ctx) => {
+      const huge = new ArrayBuffer(10_000_001);
+      expect(
+        await moderation.check(ctx, "photo", { image: huge }),
+      ).toMatchObject({ decision: "review", error: "too_large" });
+      expect(
+        await moderation.check(ctx, "photo", { image: deleted }),
+      ).toMatchObject({ decision: "review", error: "missing" });
+      expect(
+        await moderation.check(ctx, "text", { text: "crash" }),
+      ).toMatchObject({ decision: "review", error: "unavailable" });
+    });
+  });
+
+  test("refuses content that no model in the policy reads", async () => {
+    const { t, moderation } = setup();
+    await t.action(async (ctx) => {
+      await expect(
+        moderation.check(ctx, "photo", { text: "hi" }),
+      ).rejects.toThrow('No model in the "photo" policy reads text');
+      await expect(moderation.check(ctx, "photo", {})).rejects.toThrow(
+        "Nothing to moderate",
+      );
+    });
+  });
+
+  test("runs models in order and stops at the first block", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const { t, moderation } = setup({
+      nsfw: 1,
+      policy: { models: [nsfw(), openai()] },
+    });
+    const outcome = await t.action(
+      async (ctx) =>
+        await moderation.check(ctx, "photo", { image: new ArrayBuffer(8) }),
+    );
+    expect(outcome.decision).toBe("block");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("openai", () => {
+  const answer = (flagged: boolean, score: number) =>
+    vi.fn(async () =>
+      Response.json({
+        results: [
+          { categories: { hate: flagged }, category_scores: { hate: score } },
+        ],
+      }),
+    );
+  const ask = async (model = openai()) => {
+    const { t, moderation } = setup({ policy: { models: [model] } });
+    return await t.action(
+      async (ctx) => await moderation.check(ctx, "photo", { text: "hello" }),
+    );
+  };
+
+  test("blocks what OpenAI flags unless there are limits", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    vi.stubGlobal("fetch", answer(true, 0.6));
+    expect(await ask()).toMatchObject({ decision: "block", reasons: ["hate"] });
+    expect(await ask(openai({ review: { hate: 0.5 } }))).toMatchObject({
+      decision: "review",
+      reasons: ["hate"],
+    });
+    expect(await ask(openai({ block: { violence: 0.5 } }))).toMatchObject({
+      decision: "allow",
+    });
+  });
+
+  test("says what is missing without a key", async () => {
+    await expect(ask()).rejects.toThrow("openai() needs OPENAI_API_KEY");
+  });
+});
+
+describe("submit", () => {
+  test("decides in the background and tells the app", async () => {
+    const { t, moderation, settled, told, get } = setup();
+    await t.run(async (ctx) => {
+      await moderation.submit(ctx, "text", "a", { text: words(1) });
+      await moderation.submit(ctx, "text", "b", { text: words(9) });
+    });
+    expect(await get("text", "a")).toMatchObject({ decision: "pending" });
+    expect(await told()).toEqual([]);
+    await settled();
+    expect(await get("text", "a")).toMatchObject({ decision: "allow" });
+    expect(await get("text", "b")).toMatchObject({
+      decision: "block",
+      reasons: ["words"],
+      source: "model",
+    });
+    expect((await told()).sort()).toEqual([
+      ["a", "allow", "model"],
+      ["b", "block", "model"],
+    ]);
+  });
+
+  test("only decides about the newest content", async () => {
+    const { t, moderation, settled, told, get } = setup();
+    await t.run(async (ctx) => {
+      await moderation.submit(ctx, "text", "a", { text: words(1) });
+      await moderation.submit(ctx, "text", "a", { text: words(9) });
+    });
+    await settled();
+    expect(await get("text", "a")).toMatchObject({ decision: "block" });
+    expect(await told()).toEqual([["a", "block", "model"]]);
+  });
+
+  test("goes to review when a model stays down", async () => {
+    const { t, moderation, settled, told, get } = setup();
+    await t.run(
+      async (ctx) =>
+        await moderation.submit(ctx, "text", "a", { text: "crash" }),
+    );
+    await settled();
+    expect(await get("text", "a")).toMatchObject({
+      decision: "review",
+      error: "unavailable",
+    });
+    expect(await told()).toEqual([["a", "review", "model"]]);
+  });
+
+  test("keeps the decision when onDecision throws", async () => {
+    const { t, moderation, settled, told, get } = setup();
+    await t.run(
+      async (ctx) =>
+        await moderation.submit(ctx, "text", "broken", { text: words(9) }),
+    );
+    await settled();
+    expect(await get("text", "broken")).toMatchObject({ decision: "block" });
+    expect(await told()).toEqual([]);
+  });
+
+  test("forgets removed items, even while they are being checked", async () => {
+    const { t, moderation, settled, told, get, list } = setup();
+    await t.run(async (ctx) => {
+      await moderation.submit(ctx, "text", "a", { text: words(9) });
+      await moderation.report(ctx, "text", "a", { by: "ann" });
+      await moderation.remove(ctx, "text", "a");
+      await moderation.remove(ctx, "text", "never existed");
+    });
+    await settled();
+    expect(await get("text", "a")).toBeNull();
+    expect(await list("block")).toEqual([]);
+    expect(await told()).toEqual([]);
+  });
+});
+
+describe("reports and people", () => {
+  test("counts each reporter once", async () => {
+    const { t, moderation, get, list, told } = setup({
+      policy: { reviewAfterReports: 2 },
+    });
+    const report = (by: string, reason?: string) =>
+      t.run(
+        async (ctx) =>
+          await moderation.report(ctx, "photo", "p", { by, reason }),
+      );
+    await report("ann", "rude");
+    await report("ann", "very rude");
+    expect(await get("photo", "p")).toMatchObject({ decision: "allow" });
+    await report("bob");
+    expect(await get("photo", "p")).toMatchObject({
+      decision: "review",
+      source: "report",
+    });
+    expect(await told()).toEqual([["p", "review", "report"]]);
+    expect(await list()).toMatchObject([
+      {
+        id: "p",
+        reportCount: 2,
+        reports: [{ by: "ann", reason: "rude" }, { by: "bob" }],
+      },
+    ]);
+  });
+
+  test("a person's decision stands until somebody new reports", async () => {
+    const { t, moderation, get, told } = setup();
+    const report = (by: string) =>
+      t.run(async (ctx) => await moderation.report(ctx, "photo", "p", { by }));
+    await report("ann");
+    await t.run(
+      async (ctx) =>
+        await moderation.resolve(ctx, "photo", "p", {
+          decision: "allow",
+          by: "mod",
+        }),
+    );
+    await report("ann");
+    expect(await get("photo", "p")).toMatchObject({
+      decision: "allow",
+      source: "human",
+    });
+    await report("bob");
+    expect(await get("photo", "p")).toMatchObject({ decision: "review" });
+    expect(await told()).toEqual([
+      ["p", "review", "report"],
+      ["p", "allow", "human"],
+      ["p", "review", "report"],
+    ]);
+  });
+
+  test("a person can decide before the model does", async () => {
+    const { t, moderation, settled, get, told } = setup();
+    await t.run(async (ctx) => {
+      await moderation.submit(ctx, "text", "a", { text: words(9) });
+      await moderation.resolve(ctx, "text", "a", { decision: "allow" });
+    });
+    await settled();
+    expect(await get("text", "a")).toMatchObject({
+      decision: "allow",
+      source: "human",
+    });
+    expect(await told()).toEqual([["a", "allow", "human"]]);
+  });
+
+  test("reports during a check count once it allows the content", async () => {
+    const { t, moderation, settled, get } = setup();
+    await t.run(async (ctx) => {
+      await moderation.submit(ctx, "text", "a", { text: words(1) });
+      await moderation.report(ctx, "text", "a", { by: "ann" });
+    });
+    await settled();
+    expect(await get("text", "a")).toMatchObject({
+      decision: "review",
+      source: "report",
+    });
+  });
+});
+
+test("limits outside 0 to 1 fail right away", async () => {
+  const { t, moderation } = setup({
+    policy: { models: [rules({ spam: "Is spam." }, { block: 90 })] },
+  });
+  await t.action(async (ctx) => {
+    await expect(
+      moderation.check(ctx, "photo", { text: "hi" }),
+    ).rejects.toThrow("Moderation limits go from 0 to 1, not 90");
+  });
+});
+
+test("types", () => {
+  type Check = ReturnType<typeof setup>["moderation"]["check"];
+  expectTypeOf<Parameters<Check>[1]>().toEqualTypeOf<"photo" | "text">();
+  expectTypeOf<Awaited<ReturnType<Check>>>().toEqualTypeOf<Outcome>();
+});

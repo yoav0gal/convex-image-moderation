@@ -1,0 +1,23 @@
+name: Something is wrong
+description: Report a bug or a surprising decision
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description:
+        For a wrong score, describe the picture. Never attach explicit or
+        illegal images.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Your policy and the call you made
+      render: ts
+  - type: input
+    id: versions
+    attributes:
+      label: Versions of convex-moderation and convex
+    validations:
+      required: true

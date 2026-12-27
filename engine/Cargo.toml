@@ -1,0 +1,21 @@
+[package]
+name = "moderation-engine"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+image-webp = "0.2"
+jpeg-decoder = { version = "0.3", default-features = false }
+png = "0.18"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

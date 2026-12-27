@@ -1,0 +1,11 @@
+convex-moderation
+Copyright 2026 Yoav Gal
+
+src/component/engine.wasm contains weights derived from
+Marqo/nsfw-image-detection-384, Copyright Marqo, licensed under Apache 2.0.
+The weights were rounded to 7 bits.
+https://huggingface.co/Marqo/nsfw-image-detection-384
+
+It also contains these Rust crates, used under Apache 2.0 or MIT:
+bitflags, byteorder-lite, cfg-if, crc32fast, fdeflate, flate2, image-webp,
+jpeg-decoder, miniz_oxide, png, quick-error, simd-adler32, and adler2.

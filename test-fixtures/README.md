@@ -1,0 +1,7 @@
+Small images for the tests. All of them are in the public domain.
+
+- `astronaut.jpg`: Eileen Collins, photographed by NASA.
+- `venus*`: The Rokeby Venus by Diego Velázquez, around 1650. A nude that is
+  safe to keep in a repository. `venus-rotated.jpg` is stored sideways, with an
+  EXIF tag that turns it back.
+- `animated.webp`: two flat colors.

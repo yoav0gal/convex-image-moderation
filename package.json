@@ -1,0 +1,109 @@
+{
+  "name": "convex-moderation",
+  "description": "Content moderation for Convex. Checks images inside your own deployment, with no API key and no third party.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yoav0gal/convex-moderation.git"
+  },
+  "homepage": "https://github.com/yoav0gal/convex-moderation#readme",
+  "bugs": {
+    "url": "https://github.com/yoav0gal/convex-moderation/issues"
+  },
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "keywords": [
+    "convex",
+    "component",
+    "content-moderation",
+    "moderation",
+    "nsfw",
+    "nsfw-detection",
+    "ugc",
+    "trust-and-safety",
+    "webassembly",
+    "privacy"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "dev": "convex dev --start 'npm run dev:build'",
+    "dev:frontend": "cd example && vite",
+    "dev:build": "chokidar 'tsconfig*.json' 'src/**/*.ts' 'src/**/*.wasm' -i '**/*.test.ts' -c 'npm run build:codegen' --initial",
+    "predev": "convex init && npm run build:codegen",
+    "build": "tsc --project ./tsconfig.build.json && node -e \"fs.copyFileSync('src/component/engine.wasm','dist/component/engine.wasm')\"",
+    "build:codegen": "convex codegen --component-dir ./src/component && npm run build",
+    "build:clean": "rm -rf dist *.tsbuildinfo && npm run build:codegen",
+    "build:engine": "node scripts/build-engine.mjs",
+    "typecheck": "tsc --noEmit && tsc -p example && tsc -p example/convex",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run --typecheck",
+    "test:watch": "vitest --typecheck --clearScreen false",
+    "test:package": "npm run build && node scripts/test-package.mjs",
+    "test:e2e": "convex init && npm run build:codegen && convex dev --once --typecheck-components --start 'node scripts/e2e.mjs'",
+    "bench": "node scripts/bench.mjs",
+    "check": "npm run test && npm run typecheck && npm run lint",
+    "prepack": "npm run build"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/component/engine.wasm",
+    "NOTICE"
+  ],
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/client/index.d.ts",
+      "default": "./dist/client/index.js"
+    },
+    "./test": "./src/test.ts",
+    "./_generated/component.js": {
+      "types": "./dist/component/_generated/component.d.ts"
+    },
+    "./_generated/component": {
+      "types": "./dist/component/_generated/component.d.ts"
+    },
+    "./convex.config": {
+      "types": "./dist/component/convex.config.d.ts",
+      "default": "./dist/component/convex.config.js"
+    },
+    "./convex.config.js": {
+      "types": "./dist/component/convex.config.d.ts",
+      "default": "./dist/component/convex.config.js"
+    }
+  },
+  "types": "./dist/client/index.d.ts",
+  "module": "./dist/client/index.js",
+  "peerDependencies": {
+    "convex": "^1.52.0"
+  },
+  "dependencies": {
+    "@convex-dev/workpool": "^0.5.1",
+    "convex-helpers": "^0.1.94"
+  },
+  "devDependencies": {
+    "@convex-dev/eslint-plugin": "^5.0.1",
+    "@edge-runtime/vm": "^5.0.0",
+    "@eslint/js": "9.39.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "chokidar-cli": "3.0.0",
+    "convex": "^1.52.0",
+    "convex-test": "0.0.75",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "3.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "8.74.0",
+    "vite": "8.4.0",
+    "vitest": "4.1.12"
+  }
+}
