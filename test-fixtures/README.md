@@ -10,3 +10,5 @@ Small images for the tests. All of them are in the public domain.
   animation frame.
 - `venus-in-profile.jpg`: the Venus, but it looks faded until its color profile
   is applied.
+- `venus-in-curve.webp`: the same trick, with the picture between two entries of
+  a tone curve that is otherwise normal.

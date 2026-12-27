@@ -81,10 +81,10 @@ describe("the built-in model", () => {
     expect(await check(fixture("one-frame.png"))).toEqual({
       error: "animated",
     });
-    // Its color profile turns a faint pattern into a clear picture.
-    expect(await check(fixture("venus-in-profile.jpg"))).toEqual({
-      error: "unsupported",
-    });
+    // Their color profiles turn a faint pattern into a clear picture.
+    for (const name of ["venus-in-profile.jpg", "venus-in-curve.webp"]) {
+      expect(await check(fixture(name))).toEqual({ error: "unsupported" });
+    }
     expect(await check(venus.subarray(0, 300))).toEqual({ error: "corrupt" });
     expect(await check(emptyPng(20_000, 20_000))).toEqual({
       error: "too_large",

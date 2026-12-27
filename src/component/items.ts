@@ -343,7 +343,10 @@ export const report = mutation({
     await ctx.db.insert("reports", {
       itemId,
       by,
-      reason: reason?.slice(0, MAX_REASON_LENGTH),
+      // Cut without leaving half an emoji, which Convex cannot store.
+      reason: reason
+        ?.slice(0, MAX_REASON_LENGTH)
+        .replace(/[\ud800-\udbff]$/, ""),
     });
     const reports = item.reports + 1;
     // While a check runs, `complete` counts the reports.

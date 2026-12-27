@@ -124,7 +124,6 @@ fn png(bytes: &[u8]) -> Result<Rgb, Error> {
         return Err(Error::Unsupported);
     }
     let (width, height, interlaced) = (info.width as usize, info.height as usize, info.interlaced);
-    let turn = info.exif_metadata.as_deref().map_or(Turn::default(), Turn::from_exif);
     guard(width, height, if interlaced { MAX_BUFFERED_PIXELS } else { MAX_PIXELS })?;
     let channels = reader.output_color_type().0.samples();
     let mut shrink = Shrink::new(width, height, channels);
@@ -137,6 +136,9 @@ fn png(bytes: &[u8]) -> Result<Rgb, Error> {
             shrink.push(row.data());
         }
     }
+    // The rotation may come after the pixels, and a file cut off there still shows.
+    let _ = reader.finish();
+    let turn = reader.info().exif_metadata.as_deref().map_or(Turn::default(), Turn::from_exif);
     shrink.finish(turn)
 }
 
