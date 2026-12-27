@@ -64,6 +64,10 @@ describe("the built-in model", () => {
     );
   });
 
+  test("finds a picture that only shows on a dark page", async () => {
+    expect(await score("venus-on-black.webp")).toBeGreaterThan(0.5);
+  });
+
   test("refuses what it cannot fully look at", async () => {
     const venus = fixture("venus.jpg");
     expect(await check(new Uint8Array())).toEqual({ error: "unsupported" });

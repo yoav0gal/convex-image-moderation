@@ -29,7 +29,9 @@ pub unsafe extern "C" fn score(ptr: *mut u8, len: usize) -> i32 {
         Err(error) => return error as i32,
     };
     drop(bytes);
-    RESULT.set(image.views().map(|view| model::nsfw(&view)).fold(0.0, f32::max));
+    let worst = |image: &image::Rgb| image.views().map(|view| model::nsfw(&view)).fold(0.0, f32::max);
+    let on_white = worst(&image);
+    RESULT.set(image.on_black().map_or(on_white, |image| on_white.max(worst(&image))));
     0
 }
 

@@ -66,7 +66,11 @@ function setup(options: { nsfw?: number; policy?: Partial<Policy> } = {}) {
       photo: { models: [nsfw()], onDecision, ...options.policy },
       text: {
         models: [
-          custom(countWords, { review: { words: 0.5 }, block: { words: 0.8 } }),
+          custom(countWords, {
+            reads: ["text"],
+            review: { words: 0.5 },
+            block: { words: 0.8 },
+          }),
         ],
         onDecision,
       },
@@ -161,6 +165,9 @@ describe("check", () => {
       await expect(
         moderation.check(ctx, "photo", { text: "hi" }),
       ).rejects.toThrow('No model in the "photo" policy reads text');
+      await expect(
+        moderation.check(ctx, "text", { image: new ArrayBuffer(8) }),
+      ).rejects.toThrow('No model in the "text" policy reads image');
       await expect(moderation.check(ctx, "photo", {})).rejects.toThrow(
         "Nothing to moderate",
       );
@@ -211,10 +218,9 @@ describe("openai", () => {
       decision: "allow",
     });
     // A misspelled category must not pass quietly.
-    expect(await ask(openai({ block: { haet: 0.7 } }))).toMatchObject({
-      decision: "review",
-      error: "unavailable",
-    });
+    await expect(ask(openai({ block: { haet: 0.7 } }))).rejects.toThrow(
+      "no score for haet",
+    );
   });
 
   test("says what is missing without a key", async () => {
@@ -363,12 +369,17 @@ describe("reports and people", () => {
     ]);
   });
 
-  test("content that was never submitted goes straight to review", async () => {
-    const { t, moderation, get } = setup({ policy: { reviewAfterReports: 9 } });
-    await t.run(
-      async (ctx) => await moderation.report(ctx, "photo", "p", { by: "ann" }),
-    );
+  test("content that was never submitted can be reported", async () => {
+    const { t, moderation, get, list } = setup({
+      policy: { reviewAfterReports: 2 },
+    });
+    const report = (by: string) =>
+      t.run(async (ctx) => await moderation.report(ctx, "photo", "p", { by }));
+    await report("ann");
+    expect(await get("photo", "p")).toBeNull();
+    await report("bob");
     expect(await get("photo", "p")).toMatchObject({ decision: "review" });
+    expect(await list()).toMatchObject([{ id: "p", reportCount: 2 }]);
   });
 
   test("a decision about replaced or removed content is refused", async () => {
@@ -430,7 +441,9 @@ test("limits that make no sense fail right away", () => {
   expect(() => rules({ spam: "Is spam." }, { block: 90 })).toThrow(
     "Moderation limits go from 0 to 1, not 90",
   );
-  expect(() => custom(countWords, {})).toThrow("would allow everything");
+  expect(() => custom(countWords, { reads: ["text"] })).toThrow(
+    "would allow everything",
+  );
   expect(() => openai({ review: {} })).toThrow("would allow everything");
 });
 

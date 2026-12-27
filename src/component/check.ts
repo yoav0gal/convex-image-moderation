@@ -114,7 +114,11 @@ async function run(
     if (scored && "scores" in scored) {
       const limited = Object.keys({ ...model.review, ...model.block });
       const missing = limited.filter((name) => !(name in scored.scores));
-      if (missing.length) throw new Error(`No score for ${missing.join(", ")}`);
+      if (missing.length) {
+        throw new ConvexError(
+          `The "${model.type}" model gave no score for ${missing.join(", ")}`,
+        );
+      }
       if (!Object.values(scored.scores).every(Number.isFinite)) {
         throw new Error("A score is not a number");
       }

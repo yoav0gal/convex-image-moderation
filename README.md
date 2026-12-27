@@ -163,9 +163,9 @@ decision without naming anybody who reported it, so it is safe to show the
 author.
 
 One report sends an allowed item to review. Set `reviewAfterReports` on the
-policy to ask for more. You can also report content that was never submitted,
-and it goes to review right away. After a moderator allows something, only new
-people can report it back into the queue.
+policy to ask for more. You can also report content that was never submitted.
+After a moderator allows something, only new people can report it back into the
+queue.
 
 ## Models
 
@@ -194,7 +194,10 @@ policies: {
   photo: {
     models: [
       nsfw({ review: 0.4, block: 0.8 }),
-      custom(internal.logos.score, { review: { competitorLogo: 0.6 } }),
+      custom(internal.logos.score, {
+        reads: ["image"],
+        review: { competitorLogo: 0.6 },
+      }),
     ],
   },
 },
@@ -206,7 +209,9 @@ for `nsfw()`, and 0.5 and 0.9 for `rules()`. Without limits, `openai()` blocks
 what OpenAI flags. With `openai({ block: { violence: 0.7 } })`, only the
 categories you name count.
 
-**Your own model** is an action that takes `customModelArgs` and returns scores:
+**Your own model** is an action that takes `customModelArgs` and returns a score
+for every category you set a limit on. `reads` says whether it looks at text,
+images or both:
 
 ```ts
 export const score = internalAction({
@@ -257,8 +262,10 @@ Read this before you rely on it.
   match known abuse material. If you host photos from the public, learn what the
   law requires of you and use a service made for it, such as PhotoDNA or Thorn.
 - It makes mistakes. Classical nudes score high, bare skin in sport can land in
-  review, and explicit drawings can score low. Somebody determined can craft an
-  image that fools it. Keep reports open and look at the queue.
+  review, and explicit drawings can score low. It looks at the picture as a
+  whole, so nudity that fills only a small part of it can pass. Somebody
+  determined can craft an image that fools it. Keep reports open and look at the
+  queue.
 - It reads JPEG, PNG and WebP up to 10 MB. JPEG and PNG can have 50 million
   pixels. WebP, progressive JPEG and interlaced PNG can have up to 8 million, or
   fewer with transparency or full color detail. GIF, HEIC and AVIF go to review,
@@ -271,18 +278,20 @@ The image model is
 [Marqo/nsfw-image-detection-384](https://huggingface.co/Marqo/nsfw-image-detection-384),
 a small vision transformer with 5.6 million weights. Its authors report 98.6%
 accuracy on their own test set. [`engine/`](engine) holds a Rust program written
-for this one model. It decodes the photo, applies its rotation, shrinks it in a
-stream so a 48 megapixel photo needs 14 MB, and runs the network with 7-bit
-weights and SIMD. Long photos are cut into as many as four parts and the highest
-score counts, so nothing hides at the edges.
+for this one model. It decodes the photo, applies its rotation, shrinks it as it
+goes so a 48 megapixel JPEG needs about 14 MB on top of the file, and runs the
+network with 7-bit weights and SIMD. Long photos are cut into as many as four
+parts and the highest score counts, so nothing hides at the edges. Images with
+transparency are scored on white and on black.
 
 The whole engine with its weights is one 6.6 MB WebAssembly file. It runs in the
 default Convex runtime, in an action of its own with 64 MB of memory. Each photo
 gets a fresh instance that is thrown away afterwards.
 
-Scores stay close to the original model in full precision. On 42 test images
-they moved by 0.006 on average and by 0.095 at most, and they are the same on
-every machine.
+Scores stay close to the original model in full precision. On our 43 photos and
+paintings they moved by 0.006 on average and by 0.095 at most, and they are the
+same on every machine. Try your own pictures with `npm run score -- photo.jpg`,
+or compare them with the original through `uv run engine/compare.py photo.jpg`.
 
 Background checks run on the
 [Workpool component](https://www.convex.dev/components/workpool). The component

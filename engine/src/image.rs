@@ -44,6 +44,8 @@ pub struct Rgb {
     width: usize,
     height: usize,
     data: Vec<u8>,
+    /// How much of the white behind each pixel shows, or nothing if none does.
+    behind: Vec<u8>,
     turn: Turn,
 }
 
@@ -101,7 +103,7 @@ fn jpeg(bytes: &[u8]) -> Result<Rgb, Error> {
             .flat_map(|p| [0, 1, 2].map(|c| ((255 - p[c] as u16) * (255 - p[3] as u16) / 255) as u8))
             .collect(),
     };
-    Ok(Rgb { width, height, data, turn })
+    Ok(Rgb { width, height, data, behind: Vec::new(), turn })
 }
 
 fn png(bytes: &[u8]) -> Result<Rgb, Error> {
@@ -210,8 +212,10 @@ struct Shrink {
     height: usize,
     channels: usize,
     rows: usize,
-    sums: Vec<u32>,
+    /// Red, green, blue, and the white that shows through.
+    sums: Vec<[u32; 4]>,
     data: Vec<u8>,
+    behind: Vec<u8>,
 }
 
 impl Shrink {
@@ -227,8 +231,9 @@ impl Shrink {
             height,
             channels,
             rows: 0,
-            sums: vec![0; width * 3],
+            sums: vec![[0; 4]; width],
             data: Vec::with_capacity(width * height * 3),
+            behind: Vec::new(),
         }
     }
 
@@ -237,7 +242,7 @@ impl Shrink {
             return;
         }
         let blocks = row.chunks_exact(self.factor * self.channels);
-        for (sum, block) in self.sums.chunks_exact_mut(3).zip(blocks) {
+        for (sum, block) in self.sums.iter_mut().zip(blocks) {
             for pixel in block.chunks_exact(self.channels) {
                 let (rgb, alpha) = match *pixel {
                     [l] => ([l; 3], 255),
@@ -246,16 +251,26 @@ impl Shrink {
                     [r, g, b, a] => ([r, g, b], a),
                     _ => unreachable!("decoders emit one to four channels"),
                 };
+                let through = 255 - alpha as u32;
                 for (sum, value) in sum.iter_mut().zip(rgb) {
-                    *sum += (value as u32 * alpha as u32 + 255 * (255 - alpha as u32)) / 255;
+                    *sum += value as u32 * alpha as u32 / 255 + through;
                 }
+                sum[3] += through;
             }
         }
         self.rows += 1;
         if self.rows == self.factor {
             let area = (self.factor * self.factor) as u32;
-            self.data.extend(self.sums.iter().map(|sum| ((sum + area / 2) / area) as u8));
-            self.sums.fill(0);
+            let average = |sum: u32| ((sum + area / 2) / area) as u8;
+            let done = self.data.len() / 3;
+            for (n, &[r, g, b, through]) in self.sums.iter().enumerate() {
+                self.data.extend([r, g, b].map(average));
+                if through > 0 {
+                    self.behind.resize(self.width * self.height, 0);
+                    self.behind[done + n] = average(through);
+                }
+            }
+            self.sums.fill([0; 4]);
             self.rows = 0;
         }
     }
@@ -264,7 +279,7 @@ impl Shrink {
         if self.data.len() != self.width * self.height * 3 {
             return Err(Error::Corrupt);
         }
-        Ok(Rgb { width: self.width, height: self.height, data: self.data, turn })
+        Ok(Rgb { width: self.width, height: self.height, data: self.data, behind: self.behind, turn })
     }
 }
 
@@ -291,6 +306,18 @@ fn filter(start: f32, length: f32, limit: usize) -> Vec<(usize, Vec<f32>)> {
 }
 
 impl Rgb {
+    /// The same image on a black page, if it has any transparency. A picture can hide on
+    /// one of the two, so both are scored.
+    pub fn on_black(mut self) -> Option<Self> {
+        if self.behind.is_empty() {
+            return None;
+        }
+        for (pixel, behind) in self.data.chunks_exact_mut(3).zip(&self.behind) {
+            pixel.iter_mut().for_each(|value| *value = value.saturating_sub(*behind));
+        }
+        Some(self)
+    }
+
     /// Squares that together cover the whole image, so nothing hides outside a center crop.
     pub fn views(&self) -> impl Iterator<Item = Vec<u8>> {
         let (width, height) = (self.width as f32, self.height as f32);

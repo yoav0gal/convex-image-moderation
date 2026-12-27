@@ -9,7 +9,10 @@ export const moderation: Moderation<"post" | "message"> = new Moderation(
       post: {
         models: [
           nsfw(),
-          custom(internal.contactInfo.score, { review: { contactInfo: 1 } }),
+          custom(internal.contactInfo.score, {
+            reads: ["text"],
+            review: { contactInfo: 1 },
+          }),
         ],
         onDecision: internal.posts.onDecision,
       },

@@ -23,7 +23,6 @@ export {
   customModelArgs,
   decisionArgs,
   vDecision,
-  vDecisionArgs,
   vScores,
 } from "../shared.js";
 export type { Decision, ModerationError, Outcome, Source } from "../shared.js";
@@ -115,10 +114,17 @@ export function openai({
   }));
 }
 
-/** Scores content with an action of your own that returns `{ category: 0..1 }`. */
-export function custom(action: CustomModel, limits: CategoryLimits): ModelSpec {
+/**
+ * Scores content with an action of your own that returns `{ category: 0..1 }`.
+ * `reads` says what it looks at, so content it ignores cannot pass unchecked.
+ */
+export function custom(
+  action: CustomModel,
+  { reads, ...limits }: CategoryLimits & { reads: ("text" | "image")[] },
+): ModelSpec {
   checked(limits);
-  return spec({ text: true, image: true }, async () => ({
+  const [text, image] = [reads.includes("text"), reads.includes("image")];
+  return spec({ text, image }, async () => ({
     type: "custom",
     handle: await createFunctionHandle(action),
     ...limits,
@@ -268,7 +274,7 @@ export class Moderation<Name extends string = string> {
 
   /**
    * Counts one person's report. Enough of them send an allowed item to review.
-   * Content that was never submitted goes to review right away.
+   * Content that was never submitted can be reported too.
    */
   async report(
     ctx: MutationCtx,
@@ -307,7 +313,11 @@ export class Moderation<Name extends string = string> {
   }
 
   async #prepare(name: Name, content: { text?: string; image?: unknown }) {
-    const { models } = this.#policy(name);
+    const models = this.#policy(name).models.filter(
+      (model) =>
+        (model.text && content.text !== undefined) ||
+        (model.image && content.image !== undefined),
+    );
     // Content no model reads would pass as "allow", so refuse it instead.
     for (const kind of ["text", "image"] as const) {
       if (content[kind] !== undefined && !models.some((m) => m[kind])) {
