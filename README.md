@@ -106,10 +106,10 @@ export const moderation: Moderation<"post"> = new Moderation(
 ```ts
 // convex/posts.ts
 export const create = mutation({
-  args: { text: v.string(), image: v.id("_storage") },
-  handler: async (ctx, post) => {
-    const id = await ctx.db.insert("posts", { ...post, visible: false });
-    await moderation.submit(ctx, "post", id, { image: post.image });
+  args: { image: v.id("_storage") },
+  handler: async (ctx, { image }) => {
+    const id = await ctx.db.insert("posts", { image, visible: false });
+    await moderation.submit(ctx, "post", id, { image });
   },
 });
 
@@ -122,10 +122,10 @@ export const onDecision = internalMutation({
 });
 ```
 
-`onDecision` runs in the same transaction as the decision, for every model
-decision, report and moderator verdict. The type on `moderation` is there
-because the callback points back into your own API, which TypeScript cannot
-infer in a circle.
+`onDecision` runs in the same transaction as every decision, whether it comes
+from a model, from reports or from a moderator. The type on `moderation` is
+there because the callback points back into your own API, which TypeScript
+cannot infer in a circle.
 
 Three things keep unchecked content hidden:
 
