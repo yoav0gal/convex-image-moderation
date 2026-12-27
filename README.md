@@ -87,6 +87,10 @@ export const setAvatar = action({
 they are still looking at the preview. It is usually done before they press
 Save.
 
+**Warm it up.** After a quiet half hour the first check takes about a second.
+Checking an empty image, `{ image: new ArrayBuffer(0) }`, when the photo picker
+opens loads the model early. It took 0.2 seconds off that second in our test.
+
 ## Check in the background
 
 Use `submit` in a mutation when content can appear a moment later. The check
@@ -243,12 +247,12 @@ Measured on a Convex cloud dev deployment with a 54 KB photo, using
 
 |                                 | Median | 95th percentile |
 | ------------------------------- | ------ | --------------- |
-| An empty query, for the network | 152 ms | 242 ms          |
-| A photo check                   | 519 ms | 914 ms          |
-| 16 photo checks at once, each   | 615 ms | 888 ms          |
+| An empty query, for the network | 150 ms | 189 ms          |
+| A photo check                   | 522 ms | 728 ms          |
+| 16 photo checks at once, each   | 608 ms | 897 ms          |
 
-The first check after half an hour without any takes about a second. A 10 MB
-photo takes about 2 seconds.
+A 10 MB photo takes about 2 seconds, and the first check after half an hour
+without any about one.
 
 What a check uses on Convex:
 

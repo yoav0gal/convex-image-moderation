@@ -7,6 +7,7 @@
     uv run engine/compare.py photos/*.jpg
 
 Images longer than 1.8:1 are left out, because the engine looks at those in parts.
+Faded and dark images can score higher here, because the engine also tries them with more contrast.
 """
 
 import subprocess
