@@ -35,8 +35,11 @@ npm run build:engine
 ```
 
 The first build downloads the original model, checks its hash, and writes the
-7-bit weights to `engine/weights.bin`. CI rebuilds the engine and fails if the
-result differs from the committed file.
+7-bit weights to `engine/weights.bin`. CI rebuilds the engine on Linux and fails
+if the result differs from the committed file, so anybody can check where the
+binary came from. A build on macOS gives the same scores but orders its bytes
+differently. If yours does not match, commit the `engine` artifact from the
+failed run.
 
 ## Releasing
 
