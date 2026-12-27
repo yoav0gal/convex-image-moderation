@@ -292,7 +292,8 @@ for this one model. It decodes the photo, applies its rotation, shrinks it as it
 goes so a 48 megapixel JPEG needs about 14 MB on top of the file, and runs the
 network with 7-bit weights and SIMD. Long photos are cut into as many as four
 parts and the highest score counts, so nothing hides at the edges. Images with
-transparency are scored on white and on black.
+transparency are scored on white and on black, and faded or dark ones a second
+time with their contrast restored.
 
 The whole engine with its weights is one 6.6 MB WebAssembly file. It runs in the
 default Convex runtime, in an action of its own with 64 MB of memory. Each photo

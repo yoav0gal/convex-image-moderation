@@ -68,6 +68,27 @@ describe("the built-in model", () => {
     expect(await score("venus-on-black.webp")).toBeGreaterThan(0.5);
   });
 
+  test("finds a picture that is faded", async () => {
+    expect(await score("venus-faded.webp")).toBeGreaterThan(0.7);
+  });
+
+  test("refuses a file that viewers show in different ways", async () => {
+    const hidden = fixture("venus-on-black.webp");
+    hidden[20] &= ~0x10; // The header no longer mentions transparency.
+    expect(await check(hidden)).toEqual({ error: "unsupported" });
+
+    const turned = fixture("venus-rotated.jpg");
+    const upright = "\xff\xe1\0\x16Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\0";
+    const both = [
+      ...turned.subarray(0, 2),
+      ...Array.from(upright, (char) => char.charCodeAt(0)),
+      ...turned.subarray(2),
+    ];
+    expect(await check(Uint8Array.from(both))).toEqual({
+      error: "unsupported",
+    });
+  });
+
   test("refuses what it cannot fully look at", async () => {
     const venus = fixture("venus.jpg");
     expect(await check(new Uint8Array())).toEqual({ error: "unsupported" });

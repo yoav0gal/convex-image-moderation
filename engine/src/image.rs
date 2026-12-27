@@ -47,7 +47,8 @@ pub struct Rgb {
     data: Vec<u8>,
     /// How much of the white behind each pixel shows, or nothing if none does.
     behind: Vec<u8>,
-    turn: Turn,
+    /// Every way that viewers may turn it.
+    turns: Vec<Turn>,
 }
 
 pub fn decode(bytes: &[u8]) -> Result<Rgb, Error> {
@@ -98,7 +99,14 @@ fn jpeg(bytes: &[u8]) -> Result<Rgb, Error> {
     if decoder.icc_profile().is_some_and(|icc| !is_ordinary_profile(&icc)) {
         return Err(Error::Unsupported);
     }
-    let turn = decoder.exif_data().map_or(Turn::default(), Turn::from_exif);
+    let turn = |exif: Option<&[u8]>| exif.map_or(Turn::default(), Turn::from_exif);
+    // Given two rotations, browsers follow the first and the decoder keeps the last.
+    let last = decoder.exif_data();
+    let first = last.and_then(|_| bytes.windows(6).position(|w| w == b"Exif\0\0")).map(|at| &bytes[at..]);
+    if turn(first) != turn(last) {
+        return Err(Error::Unsupported);
+    }
+    let turns = vec![turn(last)];
     let data = match info.pixel_format {
         PixelFormat::RGB24 => pixels,
         PixelFormat::L8 => pixels.iter().flat_map(|&v| [v; 3]).collect(),
@@ -108,7 +116,7 @@ fn jpeg(bytes: &[u8]) -> Result<Rgb, Error> {
             .flat_map(|p| [0, 1, 2].map(|c| ((255 - p[c] as u16) * (255 - p[3] as u16) / 255) as u8))
             .collect(),
     };
-    Ok(Rgb { width, height, data, behind: Vec::new(), turn })
+    Ok(Rgb { width, height, data, behind: Vec::new(), turns })
 }
 
 fn png(bytes: &[u8]) -> Result<Rgb, Error> {
@@ -139,7 +147,7 @@ fn png(bytes: &[u8]) -> Result<Rgb, Error> {
     // The rotation may come after the pixels, and a file cut off there still shows.
     let _ = reader.finish();
     let turn = reader.info().exif_metadata.as_deref().map_or(Turn::default(), Turn::from_exif);
-    shrink.finish(turn)
+    shrink.finish(vec![turn])
 }
 
 fn webp(bytes: &[u8]) -> Result<Rgb, Error> {
@@ -154,16 +162,34 @@ fn webp(bytes: &[u8]) -> Result<Rgb, Error> {
         return Err(Error::Unsupported);
     }
     let turn = decoder.exif_metadata().ok().flatten().map_or(Turn::default(), |exif| Turn::from_exif(&exif));
+    // Chrome ignores the rotation of a WebP and Safari follows it.
+    let turns = if turn == Turn::default() { vec![turn] } else { vec![turn, Turn::default()] };
+    // Some viewers apply transparency that the header does not mention.
+    if !decoder.has_alpha() && has_webp_chunk(bytes, b"ALPH") {
+        return Err(Error::Unsupported);
+    }
     let channels = if decoder.has_alpha() { 4 } else { 3 };
     let mut pixels = vec![0; decoder.output_buffer_size().ok_or(Error::TooLarge)?];
     decoder.read_image(&mut pixels)?;
     let mut shrink = Shrink::new(width, height, channels);
     pixels.chunks_exact(width * channels).for_each(|row| shrink.push(row));
-    shrink.finish(turn)
+    shrink.finish(turns)
+}
+
+fn has_webp_chunk(bytes: &[u8], name: &[u8]) -> bool {
+    let mut rest = &bytes[12..];
+    while let Some((&[a, b, c, d], body)) = rest.get(4..).and_then(|rest| rest.split_first_chunk()) {
+        if rest.starts_with(name) {
+            return true;
+        }
+        let length = u32::from_le_bytes([a, b, c, d]) as usize;
+        rest = body.get(length.next_multiple_of(2)..).unwrap_or_default();
+    }
+    false
 }
 
 /// How viewers turn the stored pixels before showing them.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Turn {
     transpose: bool,
     flip_x: bool,
@@ -202,11 +228,8 @@ impl Turn {
         Some(Self { transpose, flip_x, flip_y })
     }
 
-    fn apply(self, square: Vec<u8>) -> Vec<u8> {
+    fn apply(self, square: &[u8]) -> Vec<u8> {
         let Self { transpose, flip_x, flip_y } = self;
-        if !(transpose || flip_x || flip_y) {
-            return square;
-        }
         let mut out = Vec::with_capacity(square.len());
         for y in 0..SIDE {
             for x in 0..SIDE {
@@ -290,11 +313,11 @@ impl Shrink {
         }
     }
 
-    fn finish(self, turn: Turn) -> Result<Rgb, Error> {
+    fn finish(self, turns: Vec<Turn>) -> Result<Rgb, Error> {
         if self.data.len() != self.width * self.height * 3 {
             return Err(Error::Corrupt);
         }
-        Ok(Rgb { width: self.width, height: self.height, data: self.data, behind: self.behind, turn })
+        Ok(Rgb { width: self.width, height: self.height, data: self.data, behind: self.behind, turns })
     }
 }
 
@@ -320,6 +343,21 @@ fn filter(start: f32, length: f32, limit: usize) -> Vec<(usize, Vec<f32>)> {
         .collect()
 }
 
+/// Spreads the tones of a faded or dark square over the full range. The model misses
+/// nudity in those that people still see. Returns nothing for an ordinary square.
+fn restore_contrast(square: &[u8]) -> Option<Vec<u8>> {
+    let mut tones: Vec<u8> = square
+        .chunks_exact(3)
+        .map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8)
+        .collect();
+    tones.sort_unstable();
+    let (dark, light) = (tones[tones.len() / 100], tones[tones.len() * 99 / 100]);
+    let range = light - dark;
+    // Below 16 tones there is only noise to amplify.
+    let spread = |value: &u8| (value.saturating_sub(dark) as u32 * 255 / range.max(16) as u32).min(255) as u8;
+    (range < 128).then(|| square.iter().map(spread).collect())
+}
+
 impl Rgb {
     /// The same image on a black page, if it has any transparency. A picture can hide on
     /// one of the two, so both are scored.
@@ -334,17 +372,21 @@ impl Rgb {
     }
 
     /// Squares that together cover the whole image, so nothing hides outside a center crop.
+    /// Faded and dark ones come twice, the second time with their contrast restored.
     pub fn views(&self) -> impl Iterator<Item = Vec<u8>> {
         let (width, height) = (self.width as f32, self.height as f32);
         let aspect = width.max(height) / width.min(height);
         let count = ((aspect / MAX_ASPECT).ceil() as usize).clamp(1, MAX_VIEWS);
-        (0..count).map(move |i| {
+        (0..count).flat_map(move |i| {
             let part = |length: f32| (length * i as f32 / count as f32, length / count as f32);
-            self.turn.apply(if width > height {
+            let square = if width > height {
                 self.square(part(width), (0.0, height))
             } else {
                 self.square((0.0, width), part(height))
-            })
+            };
+            let restored = restore_contrast(&square);
+            let squares = [Some(square), restored].into_iter().flatten();
+            squares.flat_map(|square| self.turns.iter().map(move |turn| turn.apply(&square)))
         })
     }
 

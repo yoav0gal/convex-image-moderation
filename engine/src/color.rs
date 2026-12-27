@@ -3,8 +3,8 @@
 //! The model reads plain pixel values. That is close enough for every ordinary profile, but
 //! an extreme one can turn a faint pattern into a clear picture.
 
-/// Accepts a tone curve that only rises and stays near a gamma of 1 to 3, as sRGB and its
-/// relatives do. `at` gives the curve at `n / last` for every `n` up to `last`.
+/// Accepts a tone curve that rises without jumps and stays near a gamma of 1 to 3, as sRGB
+/// and its relatives do. `at` gives the curve at `n / last` for every `n` up to `last`.
 fn is_ordinary_curve(last: usize, at: impl Fn(usize) -> Option<f32>) -> bool {
     let middle = last.div_ceil(2);
     let Some(light) = at(middle).filter(|_| last > 1) else { return false };
@@ -16,9 +16,9 @@ fn is_ordinary_curve(last: usize, at: impl Fn(usize) -> Option<f32>) -> bool {
             let seen = |light: f32| light.max(0.0).powf(1.0 / 2.2);
             let expected = seen((n as f32 / last as f32).powf(gamma));
             at(n).is_some_and(|light| {
-                let rises = light >= previous;
+                let rise = light - previous;
                 previous = light;
-                rises && (seen(light) - expected).abs() < 0.07
+                (0.0..=4.0 / last as f32).contains(&rise) && (seen(light) - expected).abs() < 0.07
             })
         })
 }
