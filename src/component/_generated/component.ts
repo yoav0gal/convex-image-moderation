@@ -51,6 +51,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             | {
                 block?: Record<string, number>;
                 handle: string;
+                reads: Array<"text" | "image">;
                 review?: Record<string, number>;
                 type: "custom";
               }
@@ -201,6 +202,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             | {
                 block?: Record<string, number>;
                 handle: string;
+                reads: Array<"text" | "image">;
                 review?: Record<string, number>;
                 type: "custom";
               }

@@ -14,6 +14,8 @@ export default defineSchema({
     note: v.optional(v.string()),
     /** Reports since the content was submitted or a person last decided. */
     reports: v.number(),
+    /** How often a person has decided, so an old verdict cannot be replayed. */
+    verdicts: v.number(),
     /** What is being checked. Deleted as soon as there is a decision. */
     job: v.optional(
       v.object({

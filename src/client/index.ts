@@ -15,6 +15,7 @@ import {
   MAX_IMAGE_BYTES,
   MAX_TEXT_LENGTH,
   type DecisionArgs,
+  type Kind,
   type Model,
   type Outcome,
 } from "../shared.js";
@@ -120,13 +121,14 @@ export function openai({
  */
 export function custom(
   action: CustomModel,
-  { reads, ...limits }: CategoryLimits & { reads: ("text" | "image")[] },
+  { reads, ...limits }: CategoryLimits & { reads: Kind[] },
 ): ModelSpec {
   checked(limits);
   const [text, image] = [reads.includes("text"), reads.includes("image")];
   return spec({ text, image }, async () => ({
     type: "custom",
     handle: await createFunctionHandle(action),
+    reads,
     ...limits,
   }));
 }

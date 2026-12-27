@@ -39,7 +39,7 @@ const vStanding = v.object({
   ...vOutcome.fields,
   decision: vStatus,
   source: vSource,
-  /** Changes when the content is submitted again. */
+  /** Changes when the content is submitted again or a person decides. */
   version: v.string(),
 });
 
@@ -65,6 +65,10 @@ function find(ctx: QueryCtx, { policy, id }: Ref) {
     .unique();
 }
 
+function versionOf(item: Doc<"items">) {
+  return `${item._id}:${item.verdicts}`;
+}
+
 async function create(ctx: MutationCtx, { policy, id }: Ref) {
   const itemId = await ctx.db.insert("items", {
     policy,
@@ -74,6 +78,7 @@ async function create(ctx: MutationCtx, { policy, id }: Ref) {
     reasons: [],
     source: "model",
     reports: 0,
+    verdicts: 0,
   });
   return (await ctx.db.get("items", itemId))!;
 }
@@ -89,12 +94,18 @@ async function cancel(ctx: MutationCtx, item: Doc<"items">) {
 /** Saves a decision and tells the app in the same transaction. */
 async function settle(
   ctx: MutationCtx,
-  item: Pick<Doc<"items">, "_id" | "policy" | "key" | "reports">,
+  item: Pick<Doc<"items">, "_id" | "policy" | "key" | "reports" | "verdicts">,
   decided: Outcome & { source: Source; by?: string; note?: string },
   onDecision: string | undefined,
 ) {
-  const { policy, key, reports } = item;
-  await ctx.db.replace("items", item._id, { policy, key, reports, ...decided });
+  const { policy, key, reports, verdicts } = item;
+  await ctx.db.replace("items", item._id, {
+    policy,
+    key,
+    reports,
+    verdicts,
+    ...decided,
+  });
   if (!onDecision) return;
   const { by: _by, note: _note, ...told } = decided;
   try {
@@ -212,8 +223,15 @@ export const get = query({
     const item = await find(ctx, ref);
     // Content that was reported but never submitted has no decision yet.
     if (!item || (item.decision === "pending" && !item.job)) return null;
-    const { _id: version, decision, scores, reasons, error, source } = item;
-    return { version, decision, scores, reasons, error, source };
+    const { decision, scores, reasons, error, source } = item;
+    return {
+      version: versionOf(item),
+      decision,
+      scores,
+      reasons,
+      error,
+      source,
+    };
   },
 });
 
@@ -234,7 +252,15 @@ export const list = query({
       .paginate(paginationOpts);
     const page = await Promise.all(
       result.page.map(async (item) => {
-        const { _id, _creationTime, key, job: _job, reports, ...rest } = item;
+        const {
+          _id,
+          _creationTime,
+          key,
+          job: _job,
+          reports,
+          verdicts: _verdicts,
+          ...rest
+        } = item;
         const latest = await ctx.db
           .query("reports")
           .withIndex("by_item", (q) => q.eq("itemId", _id))
@@ -244,7 +270,7 @@ export const list = query({
         return {
           ...rest,
           id: key,
-          version: _id,
+          version: versionOf(item),
           reportCount: reports,
           reports: latest.map(({ by, reason, _creationTime: at }) => ({
             by,
@@ -270,9 +296,9 @@ export const resolve = mutation({
   returns: v.null(),
   handler: async (ctx, { policy, id, version, onDecision, ...verdict }) => {
     const item = await find(ctx, { policy, id });
-    if (item?._id !== version) {
+    if (!item || versionOf(item) !== version) {
       throw new ConvexError(
-        "The content changed or was removed since it was reviewed",
+        "The content changed, was removed or was decided on since it was reviewed",
       );
     }
     await cancel(ctx, item);
@@ -280,7 +306,7 @@ export const resolve = mutation({
     await settle(
       ctx,
       // Only reports made after this decision may reopen it.
-      { ...item, reports: 0 },
+      { ...item, reports: 0, verdicts: item.verdicts + 1 },
       { scores, reasons, source: "human", ...verdict },
       onDecision,
     );

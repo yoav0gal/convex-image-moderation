@@ -72,6 +72,9 @@ export type Scored =
   | { scores: Record<string, number>; flagged?: string[] }
   | { error: ModerationError };
 
+const vKind = v.union(v.literal("text"), v.literal("image"));
+export type Kind = Infer<typeof vKind>;
+
 const vLimits = v.optional(v.record(v.string(), v.number()));
 const limits = { review: vLimits, block: vLimits };
 export const vModel = v.union(
@@ -83,6 +86,11 @@ export const vModel = v.union(
     ...limits,
   }),
   v.object({ type: v.literal("openai"), model: v.string(), ...limits }),
-  v.object({ type: v.literal("custom"), handle: v.string(), ...limits }),
+  v.object({
+    type: v.literal("custom"),
+    handle: v.string(),
+    reads: v.array(vKind),
+    ...limits,
+  }),
 );
 export type Model = Infer<typeof vModel>;

@@ -41,7 +41,8 @@ const app = {
   countWords: internalActionGeneric({
     args: customModelArgs,
     returns: vScores,
-    handler: async (_ctx, { text = "" }) => {
+    handler: async (_ctx, { text = "", image }) => {
+      if (image) throw new Error("This model only asked for text");
       if (text === "crash") throw new Error("Model is down");
       if (text === "no number") return { words: NaN };
       return { words: text.split(" ").length / 10 };
@@ -174,6 +175,21 @@ describe("check", () => {
     });
   });
 
+  test("shows a model only what it reads", async () => {
+    const limits = { reads: ["text" as const], block: { words: 0.8 } };
+    const { t, moderation } = setup({
+      policy: { models: [nsfw(), custom(countWords, limits)] },
+    });
+    const outcome = await t.action(
+      async (ctx) =>
+        await moderation.check(ctx, "photo", {
+          text: words(1),
+          image: new ArrayBuffer(8),
+        }),
+    );
+    expect(outcome.decision).toBe("allow");
+  });
+
   test("runs models in order and stops at the first block", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
@@ -195,7 +211,11 @@ describe("openai", () => {
     vi.fn(async () =>
       Response.json({
         results: [
-          { categories: { hate: flagged }, category_scores: { hate: score } },
+          {
+            categories: { hate: flagged },
+            category_scores: { hate: score },
+            category_applied_input_types: { hate: ["text"] },
+          },
         ],
       }),
     );
@@ -219,8 +239,22 @@ describe("openai", () => {
     });
     // A misspelled category must not pass quietly.
     await expect(ask(openai({ block: { haet: 0.7 } }))).rejects.toThrow(
-      "no score for haet",
+      "OpenAI does not check text for haet",
     );
+  });
+
+  test("refuses limits that do not cover images", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    vi.stubGlobal("fetch", answer(false, 0));
+    const { t, moderation } = setup({
+      policy: { models: [openai({ block: { hate: 0.5 } })] },
+    });
+    const image = new Uint8Array([0xff, 0xd8, 0xff]).buffer;
+    await t.action(async (ctx) => {
+      await expect(moderation.check(ctx, "photo", { image })).rejects.toThrow(
+        "OpenAI does not check image for hate",
+      );
+    });
   });
 
   test("says what is missing without a key", async () => {
@@ -344,20 +378,24 @@ describe("reports and people", () => {
       t.run(async (ctx) => await moderation.report(ctx, "photo", "p", { by }));
     await report("ann");
     const { version } = (await get("photo", "p"))!;
-    await t.run(
-      async (ctx) =>
-        await moderation.resolve(ctx, "photo", "p", {
-          version,
-          decision: "allow",
-          by: "mod",
-        }),
-    );
+    const allow = () =>
+      t.run(
+        async (ctx) =>
+          await moderation.resolve(ctx, "photo", "p", {
+            version,
+            decision: "allow",
+            by: "mod",
+          }),
+      );
+    await allow();
     await report("ann");
     expect(await get("photo", "p")).toMatchObject({
       decision: "allow",
       source: "human",
     });
     await report("bob");
+    // Sending the old verdict again must not clear a report nobody has seen.
+    await expect(allow()).rejects.toThrow("since it was reviewed");
     expect(await get("photo", "p")).toMatchObject({ decision: "review" });
     expect(await list()).toMatchObject([
       { reportCount: 1, reports: [{ by: "bob" }] },
@@ -398,11 +436,11 @@ describe("reports and people", () => {
           }),
       );
     await submit(words(9));
-    await expect(allow()).rejects.toThrow("changed or was removed");
+    await expect(allow()).rejects.toThrow("since it was reviewed");
     await settled();
     expect(await get("text", "a")).toMatchObject({ decision: "block" });
     await t.run(async (ctx) => await moderation.remove(ctx, "text", "a"));
-    await expect(allow()).rejects.toThrow("changed or was removed");
+    await expect(allow()).rejects.toThrow("since it was reviewed");
   });
 
   test("a person can decide before the model does", async () => {

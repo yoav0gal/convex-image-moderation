@@ -154,8 +154,9 @@ await moderation.resolve(ctx, "post", postId, {
 await moderation.remove(ctx, "post", postId);
 ```
 
-`version` says which content the moderator looked at. If the author replaced it
-in the meantime, `resolve` throws instead of approving something nobody saw.
+`version` says what the moderator looked at. If the author replaced it or
+somebody else decided in the meantime, `resolve` throws instead of approving
+something nobody saw.
 
 A component cannot see who is calling, so check permissions in your own
 functions before you call `list` or `resolve`. `get` returns the current
@@ -170,9 +171,9 @@ queue.
 ## Models
 
 Models in a policy run in order and stop at the first `block`, so put the free
-ones first. **Photos stay in your deployment only while `nsfw()` is the only
-model that reads them.** `openai()` sends OpenAI every photo that `nsfw()` did
-not block.
+ones first. Each one gets only the text or image it reads. **Photos stay in your
+deployment only while `nsfw()` is the only model that reads them.** `openai()`
+sends OpenAI every photo that `nsfw()` did not block.
 
 | Model      | Reads        | Runs on                                                                                       | Needs              |
 | ---------- | ------------ | --------------------------------------------------------------------------------------------- | ------------------ |
@@ -207,7 +208,8 @@ policies: {
 asks a person, and at or above `block` rejects. The defaults are 0.5 and 0.85
 for `nsfw()`, and 0.5 and 0.9 for `rules()`. Without limits, `openai()` blocks
 what OpenAI flags. With `openai({ block: { violence: 0.7 } })`, only the
-categories you name count.
+categories you name count. For images OpenAI covers sexual content, violence and
+self-harm, and the other categories read text only.
 
 **Your own model** is an action that takes `customModelArgs` and returns a score
 for every category you set a limit on. `reads` says whether it looks at text,
@@ -256,8 +258,8 @@ What a check uses on Convex:
 Read this before you rely on it.
 
 - `nsfw()` looks for sexual content and nothing else. It does not see violence,
-  hate symbols, drugs or text inside a picture. Add `openai()` or your own model
-  for those.
+  hate symbols, drugs or text inside a picture. `openai()` adds violence and
+  self-harm for images. For the rest, bring your own model.
 - **It is not a child safety tool.** It cannot tell anyone's age and does not
   match known abuse material. If you host photos from the public, learn what the
   law requires of you and use a service made for it, such as PhotoDNA or Thorn.

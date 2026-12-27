@@ -7,6 +7,7 @@ import {
   vModel,
   vOutcome,
   type Decision,
+  type Kind,
   type Model,
   type ModerationError,
   type Outcome,
@@ -113,14 +114,16 @@ async function run(
     const scored = await ask(ctx, model, content);
     if (scored && "scores" in scored) {
       const limited = Object.keys({ ...model.review, ...model.block });
-      const missing = limited.filter((name) => !(name in scored.scores));
+      const missing = limited.filter(
+        (name) => !Object.hasOwn(scored.scores, name),
+      );
       if (missing.length) {
         throw new ConvexError(
           `The "${model.type}" model gave no score for ${missing.join(", ")}`,
         );
       }
-      if (!Object.values(scored.scores).every(Number.isFinite)) {
-        throw new Error("A score is not a number");
+      if (!Object.values(scored.scores).every((s) => s >= 0 && s <= 1)) {
+        throw new Error("Scores go from 0 to 1");
       }
     }
     return scored;
@@ -145,14 +148,19 @@ async function ask(
       if (!content.text) return null;
       return await decide(model.model, model.rules, content.text);
     case "openai":
-      return await openai(model.model, content);
+      return await openai(model, content);
     case "custom": {
       const handle = model.handle as FunctionHandle<
         "action",
         Content,
         Record<string, number>
       >;
-      return { scores: await ctx.runAction(handle, content) };
+      const { text, image } = content;
+      const scores = await ctx.runAction(handle, {
+        ...(model.reads.includes("text") && { text }),
+        ...(model.reads.includes("image") && { image }),
+      });
+      return { scores };
     }
   }
 }
@@ -190,14 +198,17 @@ async function decide(
   };
 }
 
-async function openai(model: string, content: Content): Promise<Scored | null> {
+async function openai(
+  { model, review, block }: Extract<Model, { type: "openai" }>,
+  content: Content,
+): Promise<Scored | null> {
   const key = env.OPENAI_API_KEY;
   if (!key) {
     throw new ConvexError(
       "openai() needs OPENAI_API_KEY. Pass it to app.use(moderation, { env }) in convex.config.ts.",
     );
   }
-  const input: object[] = [];
+  const input: { type: string; [field: string]: unknown }[] = [];
   if (content.text) input.push({ type: "text", text: content.text });
   if (content.image) {
     const type = mimeType(new Uint8Array(content.image));
@@ -213,9 +224,23 @@ async function openai(model: string, content: Content): Promise<Scored | null> {
     results: {
       categories: Record<string, boolean>;
       category_scores: Record<string, number>;
+      category_applied_input_types: Record<string, Kind[]>;
     }[];
   }>("https://api.openai.com/v1/moderations", key, { model, input });
-  const [{ categories, category_scores: scores }] = results;
+  const [result] = results;
+  const { categories, category_scores: scores } = result;
+  // OpenAI scores some categories, like hate, as 0 for images without looking.
+  const limited = Object.keys({ ...review, ...block });
+  for (const { type } of input) {
+    const kind = type === "text" ? "text" : "image";
+    const reads = (name: string) =>
+      result.category_applied_input_types[name]?.includes(kind);
+    if (limited.length && !limited.some(reads)) {
+      throw new ConvexError(
+        `OpenAI does not check ${kind} for ${limited.join(", ")}`,
+      );
+    }
+  }
   return {
     scores,
     flagged: Object.keys(categories).filter((name) => categories[name]),
@@ -264,5 +289,8 @@ async function download(
     await response.body?.cancel();
     return { error: "too_large" };
   }
-  return { bytes: await response.arrayBuffer() };
+  const bytes = await response.arrayBuffer();
+  return bytes.byteLength > MAX_IMAGE_BYTES
+    ? { error: "too_large" }
+    : { bytes };
 }
