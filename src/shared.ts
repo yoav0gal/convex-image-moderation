@@ -2,6 +2,8 @@ import { v, type Infer } from "convex/values";
 
 /** The largest image file a model will read. */
 export const MAX_IMAGE_BYTES = 10_000_000;
+/** The longest text a model will read. */
+export const MAX_TEXT_LENGTH = 100_000;
 
 export const vDecision = v.union(
   v.literal("allow"),

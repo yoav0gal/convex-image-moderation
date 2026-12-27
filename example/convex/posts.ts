@@ -123,12 +123,17 @@ export const reviewQueue = query({
 export const resolve = mutation({
   args: {
     id: v.id("posts"),
+    version: v.string(),
     decision: v.union(v.literal("allow"), v.literal("block")),
     moderator: v.string(),
   },
   returns: v.null(),
-  handler: async (ctx, { id, decision, moderator }) => {
-    await moderation.resolve(ctx, "post", id, { decision, by: moderator });
+  handler: async (ctx, { id, version, decision, moderator }) => {
+    await moderation.resolve(ctx, "post", id, {
+      version,
+      decision,
+      by: moderator,
+    });
     return null;
   },
 });

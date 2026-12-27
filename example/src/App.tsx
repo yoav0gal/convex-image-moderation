@@ -272,6 +272,7 @@ function Queue() {
                   onClick={() =>
                     void resolve({
                       id: item.id as Id<"posts">,
+                      version: item.version,
                       decision,
                       moderator: me,
                     })

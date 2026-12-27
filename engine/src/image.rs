@@ -109,7 +109,8 @@ fn png(bytes: &[u8]) -> Result<Rgb, Error> {
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info()?;
     let info = reader.info();
-    if info.animation_control.is_some_and(|animation| animation.num_frames > 1) {
+    // Even one frame is too many: viewers show it instead of the image decoded here.
+    if info.animation_control.is_some() {
         return Err(Error::Animated);
     }
     let (width, height, interlaced) = (info.width as usize, info.height as usize, info.interlaced);

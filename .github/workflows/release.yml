@@ -9,7 +9,13 @@ permissions:
   id-token: write # npm trusted publishing
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+
   publish:
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: npm
@@ -25,8 +31,4 @@ jobs:
       - run: test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME"
       - run: npm ci
       - run: npm run build
-      - run: npm run check
-      - run: npm run test:package
-        env:
-          CONVEX_DISABLE_TELEMETRY: "1"
       - run: npm publish --access public

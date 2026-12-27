@@ -4,8 +4,8 @@
 [![Test](https://github.com/yoav0gal/convex-moderation/actions/workflows/test.yml/badge.svg)](https://github.com/yoav0gal/convex-moderation/actions/workflows/test.yml)
 
 A [Convex component](https://convex.dev/components) that decides whether a photo
-or a message may be shown. Photos are scored **inside your own Convex
-deployment**: no API key, no third party, no server to run.
+or a message may be shown. Its built-in photo model runs **inside your own
+Convex deployment**: no API key, no third party, no server to run.
 
 ```ts
 const { decision } = await moderation.check(ctx, "avatar", { image });
@@ -127,8 +127,14 @@ decision, report and moderator verdict. The type on `moderation` is there
 because the callback points back into your own API, which TypeScript cannot
 infer in a circle.
 
-Submitting the same ID again replaces the content. A late result for the old
-content is ignored.
+Three things keep unchecked content hidden:
+
+- **Hide it again on every edit.** Set `visible: false` and submit the same ID.
+  That replaces the content, and a late result for the old one is ignored.
+- **Keep `onDecision` simple.** If it throws, its writes are undone and the
+  error is logged, but the decision stands and it is not called again.
+- **Ask when it matters.** `moderation.get(ctx, "post", id)` always has the
+  current decision.
 
 ## Reports and review
 
@@ -137,8 +143,9 @@ content is ignored.
 await moderation.report(ctx, "post", postId, { by: userId, reason: "Spam" });
 
 // Moderators only.
-await moderation.list(ctx, { paginationOpts }); // what is waiting for review
+const { page } = await moderation.list(ctx, { paginationOpts });
 await moderation.resolve(ctx, "post", postId, {
+  version, // from the listed item
   decision: "allow",
   by: userId,
 });
@@ -147,19 +154,25 @@ await moderation.resolve(ctx, "post", postId, {
 await moderation.remove(ctx, "post", postId);
 ```
 
+`version` says which content the moderator looked at. If the author replaced it
+in the meantime, `resolve` throws instead of approving something nobody saw.
+
 A component cannot see who is calling, so check permissions in your own
 functions before you call `list` or `resolve`. `get` returns the current
 decision without naming anybody who reported it, so it is safe to show the
 author.
 
 One report sends an allowed item to review. Set `reviewAfterReports` on the
-policy to ask for more. After a moderator allows something, only new people can
-report it back into the queue.
+policy to ask for more. You can also report content that was never submitted,
+and it goes to review right away. After a moderator allows something, only new
+people can report it back into the queue.
 
 ## Models
 
 Models in a policy run in order and stop at the first `block`, so put the free
-and private ones first.
+ones first. **Photos stay in your deployment only while `nsfw()` is the only
+model that reads them.** `openai()` sends OpenAI every photo that `nsfw()` did
+not block.
 
 | Model      | Reads        | Runs on                                                                                       | Needs              |
 | ---------- | ------------ | --------------------------------------------------------------------------------------------- | ------------------ |
@@ -181,7 +194,6 @@ policies: {
   photo: {
     models: [
       nsfw({ review: 0.4, block: 0.8 }),
-      openai({ review: { violence: 0.5 }, block: { "violence/graphic": 0.7 } }),
       custom(internal.logos.score, { review: { competitorLogo: 0.6 } }),
     ],
   },
@@ -191,7 +203,8 @@ policies: {
 **Limits.** Every model gives scores from 0 to 1. A score at or above `review`
 asks a person, and at or above `block` rejects. The defaults are 0.5 and 0.85
 for `nsfw()`, and 0.5 and 0.9 for `rules()`. Without limits, `openai()` blocks
-what OpenAI flags.
+what OpenAI flags. With `openai({ block: { violence: 0.7 } })`, only the
+categories you name count.
 
 **Your own model** is an action that takes `customModelArgs` and returns scores:
 
@@ -267,9 +280,9 @@ The whole engine with its weights is one 6.6 MB WebAssembly file. It runs in the
 default Convex runtime, in an action of its own with 64 MB of memory. Each photo
 gets a fresh instance that is thrown away afterwards.
 
-Scores stay close to the original model in full precision. Rounding to 7 bits
-moves them by about 0.01 on average and 0.08 at most in our tests, and they are
-the same on every machine.
+Scores stay close to the original model in full precision. On 42 test images
+they moved by 0.006 on average and by 0.095 at most, and they are the same on
+every machine.
 
 Background checks run on the
 [Workpool component](https://www.convex.dev/components/workpool). The component
@@ -297,8 +310,9 @@ npm install
 npm run dev
 ```
 
-It runs on your machine and needs no Convex account, except for the box that
-tries out `rules()`. The backend is in [`example/convex`](example/convex).
+Then open http://localhost:5173. It runs on your machine and needs no Convex
+account, except for the box that tries out `rules()`. The backend is in
+[`example/convex`](example/convex).
 
 ## Contributing
 

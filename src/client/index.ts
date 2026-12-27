@@ -12,6 +12,7 @@ import type { GenericId } from "convex/values";
 import type { ComponentApi } from "../component/_generated/component.js";
 import {
   MAX_IMAGE_BYTES,
+  MAX_TEXT_LENGTH,
   type DecisionArgs,
   type Model,
   type ModerationError,
@@ -68,9 +69,10 @@ type ModelSpec = Reads & { resolve: () => Promise<Model> };
  * deployment. Nothing is sent anywhere, and there is nothing to set up.
  */
 export function nsfw({ review = 0.5, block = 0.85 }: Limits = {}): ModelSpec {
+  const limits = checked({ review: { nsfw: review }, block: { nsfw: block } });
   return spec({ text: false, image: true }, async () => ({
     type: "nsfw",
-    ...checked({ review: { nsfw: review }, block: { nsfw: block } }),
+    ...limits,
   }));
 }
 
@@ -88,11 +90,12 @@ export function rules(
 ): ModelSpec {
   const each = (limit: number) =>
     Object.fromEntries(Object.keys(rules).map((name) => [name, limit]));
+  const limits = checked({ review: each(review), block: each(block) });
   return spec({ text: true, image: false }, async () => ({
     type: "rules",
     model,
     rules,
-    ...checked({ review: each(review), block: each(block) }),
+    ...limits,
   }));
 }
 
@@ -102,21 +105,23 @@ export function rules(
  */
 export function openai({
   model = "omni-moderation-latest",
-  ...limits
+  ...given
 }: CategoryLimits & { model?: string } = {}): ModelSpec {
+  const limits = given.review || given.block ? checked(given) : {};
   return spec({ text: true, image: true }, async () => ({
     type: "openai",
     model,
-    ...checked(limits),
+    ...limits,
   }));
 }
 
 /** Scores content with an action of your own that returns `{ category: 0..1 }`. */
 export function custom(action: CustomModel, limits: CategoryLimits): ModelSpec {
+  checked(limits);
   return spec({ text: true, image: true }, async () => ({
     type: "custom",
     handle: await createFunctionHandle(action),
-    ...checked(limits),
+    ...limits,
   }));
 }
 
@@ -124,10 +129,15 @@ function spec(reads: Reads, resolve: () => Promise<Model>): ModelSpec {
   return { ...reads, resolve };
 }
 
+/** Fails when the app is deployed, rather than letting everything through later. */
 function checked(limits: CategoryLimits): CategoryLimits {
-  for (const limit of [limits.review, limits.block].flatMap((group) =>
+  const values = [limits.review, limits.block].flatMap((group) =>
     Object.values(group ?? {}),
-  )) {
+  );
+  if (!values.length) {
+    throw new Error("A moderation model without limits would allow everything");
+  }
+  for (const limit of values) {
     if (!(limit >= 0 && limit <= 1)) {
       throw new Error(`Moderation limits go from 0 to 1, not ${limit}`);
     }
@@ -231,12 +241,21 @@ export class Moderation<Name extends string = string> {
     return await ctx.runQuery(this.component.items.list, { decision, ...args });
   }
 
-  /** Records a person's decision, which replaces the model's. */
+  /**
+   * Records a person's decision, which replaces the model's. `version` comes from
+   * `list` or `get`, and says which content they looked at. If it has changed or
+   * was removed since, this throws and decides nothing.
+   */
   async resolve(
     ctx: MutationCtx,
     policy: Name,
     id: string,
-    verdict: { decision: "allow" | "block"; by?: string; note?: string },
+    verdict: {
+      version: string;
+      decision: "allow" | "block";
+      by?: string;
+      note?: string;
+    },
   ): Promise<void> {
     const { onDecision } = await this.#handlers(policy);
     await ctx.runMutation(this.component.items.resolve, {
@@ -247,7 +266,10 @@ export class Moderation<Name extends string = string> {
     });
   }
 
-  /** Counts one person's report. Enough of them send an allowed item to review. */
+  /**
+   * Counts one person's report. Enough of them send an allowed item to review.
+   * Content that was never submitted goes to review right away.
+   */
   async report(
     ctx: MutationCtx,
     policy: Name,
@@ -291,6 +313,9 @@ export class Moderation<Name extends string = string> {
     }
     if (content.text === undefined && content.image === undefined) {
       throw new Error("Nothing to moderate: pass text, an image, or both");
+    }
+    if (content.text !== undefined && content.text.length > MAX_TEXT_LENGTH) {
+      throw new Error(`Text can have up to ${MAX_TEXT_LENGTH} characters`);
     }
     return {
       models: await Promise.all(models.map((model) => model.resolve())),

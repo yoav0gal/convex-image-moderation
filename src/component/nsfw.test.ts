@@ -4,11 +4,14 @@ import { internal } from "./_generated/api.js";
 import schema from "./schema.js";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
-const fixtures = import.meta.glob<string>("../../test-fixtures/*.{jpg,webp}", {
-  query: "?inline",
-  import: "default",
-  eager: true,
-});
+const fixtures = import.meta.glob<string>(
+  "../../test-fixtures/*.{jpg,png,webp}",
+  {
+    query: "?inline",
+    import: "default",
+    eager: true,
+  },
+);
 
 function fixture(name: string) {
   const [, base64] = fixtures[`../../test-fixtures/${name}`].split(",");
@@ -68,6 +71,10 @@ describe("the built-in model", () => {
       error: "unsupported",
     });
     expect(await check(fixture("animated.webp"))).toEqual({
+      error: "animated",
+    });
+    // Viewers show the frame, not the image a decoder finds first.
+    expect(await check(fixture("one-frame.png"))).toEqual({
       error: "animated",
     });
     expect(await check(venus.subarray(0, 300))).toEqual({ error: "corrupt" });

@@ -43,6 +43,7 @@ const app = {
     returns: vScores,
     handler: async (_ctx, { text = "" }) => {
       if (text === "crash") throw new Error("Model is down");
+      if (text === "no number") return { words: NaN };
       return { words: text.split(" ").length / 10 };
     },
   }),
@@ -148,6 +149,9 @@ describe("check", () => {
       expect(
         await moderation.check(ctx, "text", { text: "crash" }),
       ).toMatchObject({ decision: "review", error: "unavailable" });
+      expect(
+        await moderation.check(ctx, "text", { text: "no number" }),
+      ).toMatchObject({ decision: "review", error: "unavailable" });
     });
   });
 
@@ -203,8 +207,13 @@ describe("openai", () => {
       decision: "review",
       reasons: ["hate"],
     });
-    expect(await ask(openai({ block: { violence: 0.5 } }))).toMatchObject({
+    expect(await ask(openai({ block: { hate: 0.7 } }))).toMatchObject({
       decision: "allow",
+    });
+    // A misspelled category must not pass quietly.
+    expect(await ask(openai({ block: { haet: 0.7 } }))).toMatchObject({
+      decision: "review",
+      error: "unavailable",
     });
   });
 
@@ -288,7 +297,7 @@ describe("submit", () => {
 
 describe("reports and people", () => {
   test("counts each reporter once", async () => {
-    const { t, moderation, get, list, told } = setup({
+    const { t, moderation, settled, store, get, list, told } = setup({
       policy: { reviewAfterReports: 2 },
     });
     const report = (by: string, reason?: string) =>
@@ -296,6 +305,12 @@ describe("reports and people", () => {
         async (ctx) =>
           await moderation.report(ctx, "photo", "p", { by, reason }),
       );
+    vi.stubGlobal("fetch", async () => new Response("pixels"));
+    const image = await store();
+    await t.run(
+      async (ctx) => await moderation.submit(ctx, "photo", "p", { image }),
+    );
+    await settled();
     await report("ann", "rude");
     await report("ann", "very rude");
     expect(await get("photo", "p")).toMatchObject({ decision: "allow" });
@@ -304,24 +319,29 @@ describe("reports and people", () => {
       decision: "review",
       source: "report",
     });
-    expect(await told()).toEqual([["p", "review", "report"]]);
+    expect(await told()).toEqual([
+      ["p", "allow", "model"],
+      ["p", "review", "report"],
+    ]);
     expect(await list()).toMatchObject([
       {
         id: "p",
         reportCount: 2,
-        reports: [{ by: "ann", reason: "rude" }, { by: "bob" }],
+        reports: [{ by: "bob" }, { by: "ann", reason: "rude" }],
       },
     ]);
   });
 
   test("a person's decision stands until somebody new reports", async () => {
-    const { t, moderation, get, told } = setup();
+    const { t, moderation, get, list, told } = setup();
     const report = (by: string) =>
       t.run(async (ctx) => await moderation.report(ctx, "photo", "p", { by }));
     await report("ann");
+    const { version } = (await get("photo", "p"))!;
     await t.run(
       async (ctx) =>
         await moderation.resolve(ctx, "photo", "p", {
+          version,
           decision: "allow",
           by: "mod",
         }),
@@ -333,6 +353,9 @@ describe("reports and people", () => {
     });
     await report("bob");
     expect(await get("photo", "p")).toMatchObject({ decision: "review" });
+    expect(await list()).toMatchObject([
+      { reportCount: 1, reports: [{ by: "bob" }] },
+    ]);
     expect(await told()).toEqual([
       ["p", "review", "report"],
       ["p", "allow", "human"],
@@ -340,11 +363,46 @@ describe("reports and people", () => {
     ]);
   });
 
+  test("content that was never submitted goes straight to review", async () => {
+    const { t, moderation, get } = setup({ policy: { reviewAfterReports: 9 } });
+    await t.run(
+      async (ctx) => await moderation.report(ctx, "photo", "p", { by: "ann" }),
+    );
+    expect(await get("photo", "p")).toMatchObject({ decision: "review" });
+  });
+
+  test("a decision about replaced or removed content is refused", async () => {
+    const { t, moderation, settled, get } = setup();
+    const submit = (text: string) =>
+      t.run(async (ctx) => await moderation.submit(ctx, "text", "a", { text }));
+    await submit(words(6));
+    await settled();
+    const { version } = (await get("text", "a"))!;
+    const allow = () =>
+      t.run(
+        async (ctx) =>
+          await moderation.resolve(ctx, "text", "a", {
+            version,
+            decision: "allow",
+          }),
+      );
+    await submit(words(9));
+    await expect(allow()).rejects.toThrow("changed or was removed");
+    await settled();
+    expect(await get("text", "a")).toMatchObject({ decision: "block" });
+    await t.run(async (ctx) => await moderation.remove(ctx, "text", "a"));
+    await expect(allow()).rejects.toThrow("changed or was removed");
+  });
+
   test("a person can decide before the model does", async () => {
     const { t, moderation, settled, get, told } = setup();
     await t.run(async (ctx) => {
       await moderation.submit(ctx, "text", "a", { text: words(9) });
-      await moderation.resolve(ctx, "text", "a", { decision: "allow" });
+      const { version } = (await moderation.get(ctx, "text", "a"))!;
+      await moderation.resolve(ctx, "text", "a", {
+        version,
+        decision: "allow",
+      });
     });
     await settled();
     expect(await get("text", "a")).toMatchObject({
@@ -368,15 +426,12 @@ describe("reports and people", () => {
   });
 });
 
-test("limits outside 0 to 1 fail right away", async () => {
-  const { t, moderation } = setup({
-    policy: { models: [rules({ spam: "Is spam." }, { block: 90 })] },
-  });
-  await t.action(async (ctx) => {
-    await expect(
-      moderation.check(ctx, "photo", { text: "hi" }),
-    ).rejects.toThrow("Moderation limits go from 0 to 1, not 90");
-  });
+test("limits that make no sense fail right away", () => {
+  expect(() => rules({ spam: "Is spam." }, { block: 90 })).toThrow(
+    "Moderation limits go from 0 to 1, not 90",
+  );
+  expect(() => custom(countWords, {})).toThrow("would allow everything");
+  expect(() => openai({ review: {} })).toThrow("would allow everything");
 });
 
 test("types", () => {

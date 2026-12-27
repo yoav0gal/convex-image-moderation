@@ -4,7 +4,7 @@ import {
   paginationResultValidator,
   type FunctionHandle,
 } from "convex/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import {
   vDecision,
   vModel,
@@ -28,6 +28,8 @@ import { held } from "./check.js";
 
 const PURGE_BATCH = 200;
 const SHOWN_REPORTS = 10;
+const MAX_REASON_LENGTH = 1000;
+const MAX_REPORTER_LENGTH = 200;
 
 const vStatus = v.union(v.literal("pending"), vDecision);
 const ref = { policy: v.string(), id: v.string() };
@@ -37,6 +39,8 @@ const vStanding = v.object({
   ...vOutcome.fields,
   decision: vStatus,
   source: vSource,
+  /** Changes when the content is submitted again. */
+  version: v.string(),
 });
 
 const vListed = v.object({
@@ -61,6 +65,23 @@ function find(ctx: QueryCtx, { policy, id }: Ref) {
     .unique();
 }
 
+async function create(
+  ctx: MutationCtx,
+  { policy, id }: Ref,
+  decision: "pending" | "review",
+) {
+  const itemId = await ctx.db.insert("items", {
+    policy,
+    key: id,
+    decision,
+    scores: {},
+    reasons: [],
+    source: decision === "pending" ? "model" : "report",
+    reports: 0,
+  });
+  return (await ctx.db.get("items", itemId))!;
+}
+
 /** Stops a check in flight. `complete` ignores one that finishes anyway. */
 async function cancel(ctx: MutationCtx, item: Doc<"items">) {
   if (item.job) {
@@ -72,14 +93,12 @@ async function cancel(ctx: MutationCtx, item: Doc<"items">) {
 /** Saves a decision and tells the app in the same transaction. */
 async function settle(
   ctx: MutationCtx,
-  item: { _id?: Id<"items">; policy: string; key: string; reports: number },
+  item: Pick<Doc<"items">, "_id" | "policy" | "key" | "reports">,
   decided: Outcome & { source: Source; by?: string; note?: string },
   onDecision: string | undefined,
 ) {
   const { policy, key, reports } = item;
-  const next = { policy, key, reports, ...decided };
-  if (item._id) await ctx.db.replace("items", item._id, next);
-  else await ctx.db.insert("items", next);
+  await ctx.db.replace("items", item._id, { policy, key, reports, ...decided });
   if (!onDecision) return;
   const { by: _by, note: _note, ...told } = decided;
   try {
@@ -94,7 +113,7 @@ async function settle(
 async function purgeReports(ctx: MutationCtx, itemId: Id<"items">) {
   const batch = await ctx.db
     .query("reports")
-    .withIndex("by_item_by", (q) => q.eq("itemId", itemId))
+    .withIndex("by_item", (q) => q.eq("itemId", itemId))
     .take(PURGE_BATCH);
   for (const report of batch) await ctx.db.delete("reports", report._id);
   if (batch.length === PURGE_BATCH) {
@@ -125,15 +144,7 @@ export const submit = mutation({
   handler: async (ctx, { policy, id, maxParallelism, ...job }) => {
     // New content starts over, so a result for the old content finds nothing to update.
     await forget(ctx, { policy, id });
-    const itemId = await ctx.db.insert("items", {
-      policy,
-      key: id,
-      decision: "pending",
-      scores: {},
-      reasons: [],
-      source: "model",
-      reports: 0,
-    });
+    const { _id: itemId } = await create(ctx, { policy, id }, "pending");
     const pool = new Workpool(components.workpool, {
       maxParallelism,
       logLevel: "WARN",
@@ -205,8 +216,8 @@ export const get = query({
   handler: async (ctx, ref) => {
     const item = await find(ctx, ref);
     if (!item) return null;
-    const { decision, scores, reasons, error, source } = item;
-    return { decision, scores, reasons, error, source };
+    const { _id: version, decision, scores, reasons, error, source } = item;
+    return { version, decision, scores, reasons, error, source };
   },
 });
 
@@ -230,11 +241,14 @@ export const list = query({
         const { _id, _creationTime, key, job: _job, reports, ...rest } = item;
         const latest = await ctx.db
           .query("reports")
-          .withIndex("by_item_by", (q) => q.eq("itemId", _id))
-          .take(SHOWN_REPORTS);
+          .withIndex("by_item", (q) => q.eq("itemId", _id))
+          .order("desc")
+          // Older ones were already answered by a person's decision.
+          .take(Math.min(reports, SHOWN_REPORTS));
         return {
           ...rest,
           id: key,
+          version: _id,
           reportCount: reports,
           reports: latest.map(({ by, reason, _creationTime: at }) => ({
             by,
@@ -251,25 +265,27 @@ export const list = query({
 export const resolve = mutation({
   args: {
     ...ref,
+    version: v.string(),
     decision: v.union(v.literal("allow"), v.literal("block")),
     by: v.optional(v.string()),
     note: v.optional(v.string()),
     onDecision: v.optional(v.string()),
   },
   returns: v.null(),
-  handler: async (ctx, { policy, id, onDecision, ...verdict }) => {
+  handler: async (ctx, { policy, id, version, onDecision, ...verdict }) => {
     const item = await find(ctx, { policy, id });
-    if (item) await cancel(ctx, item);
+    if (item?._id !== version) {
+      throw new ConvexError(
+        "The content changed or was removed since it was reviewed",
+      );
+    }
+    await cancel(ctx, item);
+    const { scores, reasons } = item;
     await settle(
       ctx,
       // Only reports made after this decision may reopen it.
-      { _id: item?._id, policy, key: id, reports: 0 },
-      {
-        scores: item?.scores ?? {},
-        reasons: item?.reasons ?? [],
-        source: "human",
-        ...verdict,
-      },
+      { ...item, reports: 0 },
+      { scores, reasons, source: "human", ...verdict },
       onDecision,
     );
     return null;
@@ -286,29 +302,26 @@ export const report = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { policy, id, by, reason, ...rules }) => {
-    let item = await find(ctx, { policy, id });
-    if (!item) {
-      const itemId = await ctx.db.insert("items", {
-        policy,
-        key: id,
-        decision: "allow",
-        scores: {},
-        reasons: [],
-        source: "report",
-        reports: 0,
-      });
-      item = (await ctx.db.get("items", itemId))!;
+    if (by.length > MAX_REPORTER_LENGTH) {
+      throw new ConvexError("The ID of the person reporting is too long");
     }
-    const { _id: itemId } = item;
+    const submitted = await find(ctx, { policy, id });
+    const item = submitted ?? (await create(ctx, { policy, id }, "review"));
+    const { _id: itemId, decision, scores, reasons } = item;
     const repeated = await ctx.db
       .query("reports")
       .withIndex("by_item_by", (q) => q.eq("itemId", itemId).eq("by", by))
       .unique();
     if (repeated) return null;
-    await ctx.db.insert("reports", { itemId, by, reason });
+    await ctx.db.insert("reports", {
+      itemId,
+      by,
+      reason: reason?.slice(0, MAX_REASON_LENGTH),
+    });
     const reports = item.reports + 1;
-    if (item.decision === "allow" && reports >= rules.reviewAfterReports) {
-      const { scores, reasons } = item;
+    const enough = decision === "allow" && reports >= rules.reviewAfterReports;
+    // Nothing has vouched for content that was never submitted.
+    if (enough || !submitted) {
       await settle(
         ctx,
         { ...item, reports },

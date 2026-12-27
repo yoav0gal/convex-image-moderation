@@ -33,5 +33,9 @@ export default defineSchema({
     itemId: v.id("items"),
     by: v.string(),
     reason: v.optional(v.string()),
-  }).index("by_item_by", ["itemId", "by"]),
+  })
+    // Sorts by time, which the queue needs to show the newest reports.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
+    .index("by_item", ["itemId"])
+    .index("by_item_by", ["itemId", "by"]),
 });

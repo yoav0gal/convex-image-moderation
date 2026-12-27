@@ -99,44 +99,60 @@ function judge(
   }: { scores: Record<string, number>; flagged?: string[] },
 ): { decision: Decision; reasons: string[] } {
   const over = (limits: Record<string, number> = {}) =>
-    Object.keys(limits).filter((name) => (scores[name] ?? 0) >= limits[name]);
+    Object.keys(limits).filter((name) => scores[name] >= limits[name]);
   const blocked = model.review || model.block ? over(model.block) : flagged;
   if (blocked.length) return { decision: "block", reasons: blocked };
   const doubtful = over(model.review);
   return { decision: doubtful.length ? "review" : "allow", reasons: doubtful };
 }
 
-/** Returns null when the model does not read this kind of content. */
+/** Runs one model. A failure, or a score that is missing, counts as no answer. */
 async function run(
   ctx: ActionCtx,
   model: Model,
   content: Content,
 ): Promise<Scored | null> {
   try {
-    switch (model.type) {
-      case "nsfw":
-        if (!content.image) return null;
-        return await ctx.runAction(internal.nsfw.score, {
-          image: content.image,
-        });
-      case "rules":
-        if (!content.text) return null;
-        return await decide(model.model, model.rules, content.text);
-      case "openai":
-        return await openai(model.model, content);
-      case "custom": {
-        const handle = model.handle as FunctionHandle<
-          "action",
-          Content,
-          Record<string, number>
-        >;
-        return { scores: await ctx.runAction(handle, content) };
+    const scored = await ask(ctx, model, content);
+    if (scored && "scores" in scored) {
+      const limited = Object.keys({ ...model.review, ...model.block });
+      const missing = limited.filter((name) => !(name in scored.scores));
+      if (missing.length) throw new Error(`No score for ${missing.join(", ")}`);
+      if (!Object.values(scored.scores).every(Number.isFinite)) {
+        throw new Error("A score is not a number");
       }
     }
+    return scored;
   } catch (error) {
     if (error instanceof ConvexError) throw error;
     console.error(`Moderation model "${model.type}" failed`, error);
     return { error: "unavailable" };
+  }
+}
+
+/** Returns null when the model does not read this kind of content. */
+async function ask(
+  ctx: ActionCtx,
+  model: Model,
+  content: Content,
+): Promise<Scored | null> {
+  switch (model.type) {
+    case "nsfw":
+      if (!content.image) return null;
+      return await ctx.runAction(internal.nsfw.score, { image: content.image });
+    case "rules":
+      if (!content.text) return null;
+      return await decide(model.model, model.rules, content.text);
+    case "openai":
+      return await openai(model.model, content);
+    case "custom": {
+      const handle = model.handle as FunctionHandle<
+        "action",
+        Content,
+        Record<string, number>
+      >;
+      return { scores: await ctx.runAction(handle, content) };
+    }
   }
 }
 

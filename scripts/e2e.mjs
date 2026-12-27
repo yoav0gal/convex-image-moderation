@@ -57,9 +57,10 @@ console.log("✓ a report hides a post until somebody looks");
 const queue = await client.query(api.posts.reviewQueue, {
   paginationOpts: { numItems: 100, cursor: null },
 });
-assert.ok(queue.page.some((item) => item.id === portrait._id));
+const { version } = queue.page.find((item) => item.id === portrait._id);
 await client.mutation(api.posts.resolve, {
   id: portrait._id,
+  version,
   decision: "allow",
   moderator: "mod",
 });

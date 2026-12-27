@@ -5,3 +5,5 @@ Small images for the tests. All of them are in the public domain.
   safe to keep in a repository. `venus-rotated.jpg` is stored sideways, with an
   EXIF tag that turns it back.
 - `animated.webp`: two flat colors.
+- `one-frame.png`: a red image that viewers show as blue, because of its one
+  animation frame.

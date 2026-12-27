@@ -89,6 +89,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           reasons: Array<string>;
           scores: Record<string, number>;
           source: "model" | "report" | "human";
+          version: string;
         } | null,
         Name
       >;
@@ -128,6 +129,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             reports: Array<{ at: number; by: string; reason?: string }>;
             scores: Record<string, number>;
             source: "model" | "report" | "human";
+            version: string;
           }>;
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
           splitCursor?: string | null;
@@ -165,6 +167,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           note?: string;
           onDecision?: string;
           policy: string;
+          version: string;
         },
         null,
         Name
