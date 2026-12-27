@@ -43,7 +43,7 @@
     "test:e2e": "convex init && npm run build:codegen && convex dev --once --typecheck-components --start 'node scripts/e2e.mjs'",
     "score": "node scripts/score.mjs",
     "bench": "node scripts/bench.mjs",
-    "check": "npm run test && npm run typecheck && npm run lint",
+    "check": "npm run build && npm run test && npm run typecheck && npm run lint",
     "prepack": "npm run build"
   },
   "files": [

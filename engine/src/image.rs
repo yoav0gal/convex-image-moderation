@@ -183,7 +183,7 @@ fn has_webp_chunk(bytes: &[u8], name: &[u8]) -> bool {
             return true;
         }
         let length = u32::from_le_bytes([a, b, c, d]) as usize;
-        rest = body.get(length.next_multiple_of(2)..).unwrap_or_default();
+        rest = length.checked_next_multiple_of(2).and_then(|length| body.get(length..)).unwrap_or_default();
     }
     false
 }
@@ -353,9 +353,9 @@ fn restore_contrast(square: &[u8]) -> Option<Vec<u8>> {
     tones.sort_unstable();
     let (dark, light) = (tones[tones.len() / 100], tones[tones.len() * 99 / 100]);
     let range = light - dark;
-    // Below 16 tones there is only noise to amplify.
+    // At least 16, or the noise in a flat color would become a picture of its own.
     let spread = |value: &u8| (value.saturating_sub(dark) as u32 * 255 / range.max(16) as u32).min(255) as u8;
-    (range < 128).then(|| square.iter().map(spread).collect())
+    (1..128).contains(&range).then(|| square.iter().map(spread).collect())
 }
 
 impl Rgb {

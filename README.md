@@ -44,7 +44,8 @@ app.use(moderation);
 export default app;
 ```
 
-Say what each kind of content has to pass:
+Run `npx convex dev` once so that `components.moderation` gets its types. Then
+say what each kind of content has to pass:
 
 ```ts
 // convex/moderation.ts
@@ -75,7 +76,7 @@ export const setAvatar = action({
     });
     if (decision !== "allow") return { ok: false };
     const image = await ctx.storage.store(new Blob([photo]));
-    await ctx.runMutation(internal.users.setAvatar, { image });
+    await ctx.runMutation(internal.users.saveAvatar, { image });
     return { ok: true };
   },
 });
@@ -89,7 +90,9 @@ Save.
 
 **Warm it up.** After a quiet half hour the first check takes about a second.
 Checking an empty image, `{ image: new ArrayBuffer(0) }`, when the photo picker
-opens loads the model early. It took 0.2 seconds off that second in our test.
+opens loads the model early. It took 0.2 seconds off that second in our test. Do
+this with a policy that has only `nsfw()`, because other models would be asked
+too.
 
 ## Check in the background
 
@@ -111,6 +114,8 @@ export const moderation: Moderation<"post"> = new Moderation(
 
 ```ts
 // convex/posts.ts
+import { decisionArgs } from "convex-moderation";
+
 export const create = mutation({
   args: { image: v.id("_storage") },
   handler: async (ctx, { image }) => {
@@ -275,10 +280,12 @@ Read this before you rely on it.
   match known abuse material. If you host photos from the public, learn what the
   law requires of you and use a service made for it, such as PhotoDNA or Thorn.
 - It makes mistakes. Classical nudes score high, bare skin in sport can land in
-  review, and explicit drawings can score low. It looks at the picture as a
-  whole, so nudity that fills only a small part of it can pass. Somebody
-  determined can craft an image that fools it. Keep reports open and look at the
-  queue.
+  review, and explicit drawings can score low. Smooth abstract art, gradients
+  and flat skin tones can score high. Where people upload graphics,
+  `nsfw({ block: 1 })` leaves nearly all of those to a person. It looks at the
+  picture as a whole, so nudity that fills only a small part of it can pass.
+  Somebody determined can craft an image that fools it. Keep reports open and
+  look at the queue.
 - It reads JPEG, PNG and WebP up to 10 MB. JPEG and PNG can have 50 million
   pixels. WebP, progressive JPEG and interlaced PNG can have up to 8 million, or
   fewer with transparency or full color detail. GIF, HEIC and AVIF go to review,
@@ -303,10 +310,11 @@ The whole engine with its weights is one 6.6 MB WebAssembly file. It runs in the
 default Convex runtime, in an action of its own with 64 MB of memory. Each photo
 gets a fresh instance that is thrown away afterwards.
 
-Scores stay close to the original model in full precision. On our 43 photos and
-paintings they moved by 0.006 on average and by 0.095 at most, and they are the
-same on every machine. Try your own pictures with `npm run score -- photo.jpg`,
-or compare them with the original through `uv run engine/compare.py photo.jpg`.
+Apart from that second look at faded pictures, scores stay close to the original
+model in full precision. On our 43 photos and paintings they moved by 0.006 on
+average and by 0.095 at most, and they are the same on every machine. In a clone
+of this repository, try your own pictures with `npm run score -- photo.jpg`, or
+compare them with the original through `uv run engine/compare.py photo.jpg`.
 
 Background checks run on the
 [Workpool component](https://www.convex.dev/components/workpool). The component

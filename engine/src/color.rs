@@ -78,8 +78,9 @@ fn is_ordinary_tone(tag: &[u8]) -> bool {
         return match long(tag, 8) {
             Some(0) => true,
             Some(1) => short(tag, 12).is_some_and(|gamma| is_ordinary_gamma(gamma as f32 / 256.0)),
+            Some(2) => (short(tag, 12), short(tag, 14)) == (Some(0), Some(65535)),
             Some(length) => {
-                let entry = |n: usize| Some(short(tag, 12 + n.checked_mul(2)?)? as f32 / 65535.0);
+                let entry = |n: usize| Some(short(tag, n.checked_mul(2)?.checked_add(12)?)? as f32 / 65535.0);
                 is_ordinary_curve(length as usize - 1, entry)
             }
             None => false,
