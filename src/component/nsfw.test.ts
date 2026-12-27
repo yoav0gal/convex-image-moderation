@@ -59,9 +59,9 @@ describe("the built-in model", () => {
   test("scores a picture the same in another format or rotation", async () => {
     const venus = await score("venus.jpg");
     expect(Math.abs((await score("venus.webp")) - venus)).toBeLessThan(0.05);
-    expect(Math.abs((await score("venus-rotated.jpg")) - venus)).toBeLessThan(
-      0.05,
-    );
+    for (const turned of ["venus-rotated.jpg", "venus-rotated.webp"]) {
+      expect(Math.abs((await score(turned)) - venus)).toBeLessThan(0.05);
+    }
   });
 
   test("finds a picture that only shows on a dark page", async () => {

@@ -243,6 +243,9 @@ Measured on a Convex cloud dev deployment with a 54 KB photo, using
 | A photo check                   | 519 ms | 914 ms          |
 | 16 photo checks at once, each   | 615 ms | 888 ms          |
 
+The first check after half an hour without any takes about a second. A 10 MB
+photo takes about 2 seconds.
+
 What a check uses on Convex:
 
 - **Function calls:** three for `check` with a photo, counting your own action.

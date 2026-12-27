@@ -7,8 +7,10 @@ The weights were rounded to 7 bits.
 https://huggingface.co/Marqo/nsfw-image-detection-384
 
 It also contains these Rust crates, used under Apache 2.0:
-bitflags, byteorder-lite, cfg-if, crc32fast, fdeflate, flate2, image-webp,
+bitflags, cfg-if, crc32fast, fdeflate, flate2, image-webp,
 jpeg-decoder, miniz_oxide, png, quick-error, and adler2.
+
+byteorder-lite, used under the Unlicense.
 
 And simd-adler32, used under the MIT License:
 

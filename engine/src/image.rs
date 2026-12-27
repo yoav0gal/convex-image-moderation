@@ -164,6 +164,8 @@ impl Turn {
     }
 
     fn parse(exif: &[u8]) -> Option<Self> {
+        // Some WebP files repeat the marker that JPEG puts in front.
+        let exif = exif.strip_prefix(b"Exif\0\0").unwrap_or(exif);
         let little = exif.starts_with(b"II");
         let short = |at: usize| -> Option<usize> {
             let bytes = exif.get(at..at.checked_add(2)?)?.try_into().ok()?;

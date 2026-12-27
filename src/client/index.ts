@@ -124,6 +124,7 @@ export function custom(
   { reads, ...limits }: CategoryLimits & { reads: Kind[] },
 ): ModelSpec {
   checked(limits);
+  if (!reads.length) throw new Error("A custom model has to read something");
   const [text, image] = [reads.includes("text"), reads.includes("image")];
   return spec({ text, image }, async () => ({
     type: "custom",

@@ -69,11 +69,15 @@ function versionOf(item: Doc<"items">) {
   return `${item._id}:${item.verdicts}`;
 }
 
-async function create(ctx: MutationCtx, { policy, id }: Ref) {
+async function create(
+  ctx: MutationCtx,
+  { policy, id }: Ref,
+  decision: "pending" | "unknown",
+) {
   const itemId = await ctx.db.insert("items", {
     policy,
     key: id,
-    decision: "pending",
+    decision,
     scores: {},
     reasons: [],
     source: "model",
@@ -151,7 +155,7 @@ export const submit = mutation({
   handler: async (ctx, { policy, id, maxParallelism, ...job }) => {
     // New content starts over, so a result for the old content finds nothing to update.
     await forget(ctx, { policy, id });
-    const { _id: itemId } = await create(ctx, { policy, id });
+    const { _id: itemId } = await create(ctx, { policy, id }, "pending");
     const pool = new Workpool(components.workpool, {
       maxParallelism,
       retryActionsByDefault: true,
@@ -221,8 +225,7 @@ export const get = query({
   returns: v.union(vStanding, v.null()),
   handler: async (ctx, ref) => {
     const item = await find(ctx, ref);
-    // Content that was reported but never submitted has no decision yet.
-    if (!item || (item.decision === "pending" && !item.job)) return null;
+    if (!item || item.decision === "unknown") return null;
     const { decision, scores, reasons, error, source } = item;
     return {
       version: versionOf(item),
@@ -269,6 +272,7 @@ export const list = query({
           .take(Math.min(reports, SHOWN_REPORTS));
         return {
           ...rest,
+          decision,
           id: key,
           version: versionOf(item),
           reportCount: reports,
@@ -328,7 +332,8 @@ export const report = mutation({
       throw new ConvexError("The ID of the person reporting is too long");
     }
     const item =
-      (await find(ctx, { policy, id })) ?? (await create(ctx, { policy, id }));
+      (await find(ctx, { policy, id })) ??
+      (await create(ctx, { policy, id }, "unknown"));
     const { _id: itemId, decision, scores, reasons } = item;
     const repeated = await ctx.db
       .query("reports")
@@ -342,7 +347,7 @@ export const report = mutation({
     });
     const reports = item.reports + 1;
     // While a check runs, `complete` counts the reports.
-    const open = decision === "allow" || (decision === "pending" && !item.job);
+    const open = decision === "allow" || decision === "unknown";
     if (open && reports >= rules.reviewAfterReports) {
       await settle(
         ctx,

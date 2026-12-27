@@ -8,7 +8,8 @@ export default defineSchema({
     /** The app's own ID for the content. */
     key: v.string(),
     ...vOutcome.fields,
-    decision: v.union(v.literal("pending"), vDecision),
+    /** "unknown" is for content that was reported but never submitted. */
+    decision: v.union(v.literal("pending"), v.literal("unknown"), vDecision),
     source: vSource,
     by: v.optional(v.string()),
     note: v.optional(v.string()),

@@ -52,7 +52,8 @@ export const item = internalAction({
     }
     const outcome = await evaluate(ctx, job.models, content).catch((error) => {
       // Wrong configuration will be just as wrong on the next attempt.
-      if (error instanceof ConvexError) throw new NonRetryableError(error.data);
+      if (error instanceof ConvexError)
+        throw new NonRetryableError(JSON.stringify(error.data));
       throw error;
     });
     if (outcome.error === "unavailable" && outcome.decision !== "block") {

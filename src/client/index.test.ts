@@ -479,6 +479,9 @@ test("limits that make no sense fail right away", () => {
   expect(() => rules({ spam: "Is spam." }, { block: 90 })).toThrow(
     "Moderation limits go from 0 to 1, not 90",
   );
+  expect(() => custom(countWords, { reads: [], block: { words: 1 } })).toThrow(
+    "has to read something",
+  );
   expect(() => custom(countWords, { reads: ["text"] })).toThrow(
     "would allow everything",
   );
