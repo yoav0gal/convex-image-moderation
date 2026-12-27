@@ -213,7 +213,7 @@ export const score = internalAction({
   args: customModelArgs,
   returns: vScores,
   handler: async (_ctx, { text = "" }) => ({
-    shouting: text === text.toUpperCase() ? 1 : 0,
+    shouting: /[A-Z]{8}/.test(text) ? 1 : 0,
   }),
 });
 ```
@@ -299,7 +299,9 @@ const t = convexTest({ schema, modules });
 register(t, "moderation", { nsfw: 0.9 }); // every photo scores 0.9
 ```
 
-`nsfw` can also be a function of the image bytes.
+`nsfw` can also be a function of the image bytes. Stored files have no real URL
+in `convex-test`, so before a test submits one, add
+`vi.stubGlobal("fetch", async () => new Response("photo"))`.
 
 ## Try the demo
 

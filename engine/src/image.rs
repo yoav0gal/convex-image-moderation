@@ -218,7 +218,7 @@ impl Shrink {
     fn new(width: usize, height: usize, channels: usize) -> Self {
         // Twice the model's size leaves detail for the final resize, unless the shape makes that too big.
         let detail = width.min(height) / (SIDE * 2);
-        let budget = (width * height).div_ceil(MAX_KEPT_PIXELS).isqrt();
+        let budget = ((width * height) as f32 / MAX_KEPT_PIXELS as f32).sqrt().ceil() as usize;
         let factor = detail.max(budget).max(1);
         let (width, height) = (width / factor, height / factor);
         Shrink {

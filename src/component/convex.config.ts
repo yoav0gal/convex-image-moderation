@@ -5,6 +5,6 @@ import workpool from "@convex-dev/workpool/convex.config.js";
 const component = defineComponent("moderation", {
   env: { OPENAI_API_KEY: v.optional(v.string()) },
 });
-component.use(workpool);
+component.use(workpool, { env: { LOG_LEVEL: "WARN" } });
 
 export default component;

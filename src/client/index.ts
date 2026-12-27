@@ -11,11 +11,11 @@ import {
 import type { GenericId } from "convex/values";
 import type { ComponentApi } from "../component/_generated/component.js";
 import {
+  held,
   MAX_IMAGE_BYTES,
   MAX_TEXT_LENGTH,
   type DecisionArgs,
   type Model,
-  type ModerationError,
   type Outcome,
 } from "../shared.js";
 
@@ -297,6 +297,9 @@ export class Moderation<Name extends string = string> {
 
   async #handlers(name: Name) {
     const { onDecision, reviewAfterReports = 1 } = this.#policy(name);
+    if (!(reviewAfterReports >= 1)) {
+      throw new Error("reviewAfterReports must be at least 1");
+    }
     return {
       reviewAfterReports,
       onDecision: onDecision && (await createFunctionHandle(onDecision)),
@@ -322,8 +325,4 @@ export class Moderation<Name extends string = string> {
       ...(await this.#handlers(name)),
     };
   }
-}
-
-function held(error: ModerationError): Outcome {
-  return { decision: "review", scores: {}, reasons: [], error };
 }

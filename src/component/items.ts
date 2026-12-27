@@ -6,6 +6,7 @@ import {
 } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import {
+  held,
   vDecision,
   vModel,
   vOutcome,
@@ -24,7 +25,6 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server.js";
-import { held } from "./check.js";
 
 const PURGE_BATCH = 200;
 const SHOWN_REPORTS = 10;
@@ -85,7 +85,7 @@ async function create(
 /** Stops a check in flight. `complete` ignores one that finishes anyway. */
 async function cancel(ctx: MutationCtx, item: Doc<"items">) {
   if (item.job) {
-    const pool = new Workpool(components.workpool, { logLevel: "WARN" });
+    const pool = new Workpool(components.workpool, {});
     await pool.cancel(ctx, item.job.workId as WorkId);
   }
 }
@@ -147,7 +147,6 @@ export const submit = mutation({
     const { _id: itemId } = await create(ctx, { policy, id }, "pending");
     const pool = new Workpool(components.workpool, {
       maxParallelism,
-      logLevel: "WARN",
       retryActionsByDefault: true,
       defaultRetryBehavior: { maxAttempts: 6, initialBackoffMs: 1000, base: 4 },
     });

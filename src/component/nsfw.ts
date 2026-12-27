@@ -6,18 +6,12 @@ import engine from "./engine.wasm";
 interface Engine {
   memory: WebAssembly.Memory;
   alloc(length: number): number;
-  /** Returns 0 for a score, or a position in `ERRORS`. */
+  /** Returns 0 for a score, or the number of an error in `ERRORS`. */
   score(pointer: number, length: number): number;
   result(): number;
 }
 
-const ERRORS = [
-  undefined,
-  "unsupported",
-  "corrupt",
-  "too_large",
-  "animated",
-] as const;
+const ERRORS = ["unsupported", "corrupt", "too_large", "animated"] as const;
 
 /**
  * Runs the built-in model. It has its own action so only image checks load the
@@ -33,11 +27,13 @@ export const score = internalAction({
     try {
       const pointer = alloc(image.byteLength);
       new Uint8Array(memory.buffer).set(new Uint8Array(image), pointer);
-      const error = ERRORS[score(pointer, image.byteLength)];
-      return error ? { error } : { scores: { nsfw: result() } };
+      const code = score(pointer, image.byteLength);
+      if (code !== 0) return { error: ERRORS[code - 1] };
+      return { scores: { nsfw: result() } };
     } catch (error) {
       if (!(error instanceof WebAssembly.RuntimeError)) throw error;
       // The engine traps when an image needs more memory than it may use.
+      console.warn(`The engine stopped: ${error.message}`);
       return { error: "too_large" };
     }
   },

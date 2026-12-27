@@ -2,6 +2,7 @@ import { getServiceToken, type FunctionHandle } from "convex/server";
 import { Base64, ConvexError, v } from "convex/values";
 import { NonRetryableError } from "@convex-dev/workpool";
 import {
+  held,
   MAX_IMAGE_BYTES,
   vModel,
   vOutcome,
@@ -59,10 +60,6 @@ export const item = internalAction({
     return outcome;
   },
 });
-
-export function held(error: ModerationError): Outcome {
-  return { decision: "review", scores: {}, reasons: [], error };
-}
 
 /** Runs models in order and stops at the first "block". */
 async function evaluate(
@@ -189,7 +186,7 @@ async function decide(
   };
 }
 
-async function openai(model: string, content: Content): Promise<Scored> {
+async function openai(model: string, content: Content): Promise<Scored | null> {
   const key = env.OPENAI_API_KEY;
   if (!key) {
     throw new ConvexError(
@@ -207,6 +204,7 @@ async function openai(model: string, content: Content): Promise<Scored> {
       image_url: { url: `data:${type};base64,${data}` },
     });
   }
+  if (!input.length) return null;
   const { results } = await post<{
     results: {
       categories: Record<string, boolean>;
@@ -231,8 +229,10 @@ async function post<T>(url: string, token: string, body: object): Promise<T> {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const { host } = new URL(url);
-  if (response.status === 401) {
-    throw new ConvexError(`${host} rejected the credentials.`);
+  if ([401, 403, 404].includes(response.status)) {
+    throw new ConvexError(
+      `${host} answered ${response.status}. Check the key and the model name.`,
+    );
   }
   if (!response.ok) throw new Error(`${host} answered ${response.status}`);
   return (await response.json()) as T;
@@ -250,7 +250,9 @@ function mimeType(bytes: Uint8Array) {
 async function download(
   url: string,
 ): Promise<{ bytes: ArrayBuffer } | { error: ModerationError }> {
-  const response = await fetch(url);
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
   if (response.status === 404) return { error: "missing" };
   if (!response.ok)
     throw new Error(`Image download failed: ${response.status}`);

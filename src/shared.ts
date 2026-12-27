@@ -38,6 +38,11 @@ const outcome = {
 export const vOutcome = v.object(outcome);
 export type Outcome = Infer<typeof vOutcome>;
 
+/** The decision about content that could not be checked. */
+export function held(error: ModerationError): Outcome {
+  return { decision: "review", scores: {}, reasons: [], error };
+}
+
 export const vSource = v.union(
   v.literal("model"),
   v.literal("report"),
