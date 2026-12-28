@@ -34,7 +34,10 @@ if (process.argv[2] !== "check") {
 
   const nude = await check(fixture("venus.jpg"));
   assert.equal(nude.decision, "review");
-  assert.ok(nude.scores.nsfw > 0.5 && nude.scores.sfw < 0.5, "the open model did not flag it");
+  assert.ok(
+    nude.scores.nsfw > 0.5 && nude.scores.sfw < 0.5,
+    "the open model did not flag it",
+  );
   console.log("✓ holds back a nude", nude.scores);
 
   const animated = await check(fixture("animated.webp"));
