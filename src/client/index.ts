@@ -19,6 +19,7 @@ import {
   type Model,
   type Outcome,
 } from "../shared.js";
+import { needle } from "../words.js";
 
 export {
   customModelArgs,
@@ -27,6 +28,7 @@ export {
   vDecision,
 } from "../shared.js";
 export type { Decision, ModerationError, Outcome, Source } from "../shared.js";
+export { hasWord } from "../words.js";
 export type { ComponentApi };
 
 type QueryCtx = Pick<GenericQueryCtx<GenericDataModel>, "runQuery">;
@@ -99,19 +101,40 @@ export function quick({ review, block }: QuickLimits = {}): ModelSpec {
 }
 
 /**
+ * Looks for words and phrases from a list of yours in text, inside your own
+ * deployment. Capitals, accents and punctuation do not matter, and "ass" is not
+ * found in "class". It blocks, or sends to review with `{ decision: "review" }`.
+ */
+export function words(
+  list: readonly string[],
+  { decision = "block" }: { decision?: "review" | "block" } = {},
+): ModelSpec {
+  const blank = list.find((word) => !needle(word).trim());
+  if (!list.length || blank !== undefined)
+    throw new Error("words() needs words, and each needs a letter or a symbol");
+  if (list.length > 8192)
+    throw new Error("words() takes up to 8192 words. Use it twice for more");
+  return spec(["text"], async () => ({
+    type: "words",
+    words: [...list],
+    [decision]: { words: 1 },
+  }));
+}
+
+/**
  * Checks text, photos or both against rules you write as plain sentences. `model` is
- * any decision model on the Convex AI Gateway, which is asked to use only providers
- * that keep nothing. Photos go there as small copies without metadata. It needs a
- * paid Convex plan but no key.
+ * any decision model on the Convex AI Gateway, which is asked to use only hosts with a
+ * zero-data-retention policy. Photos go there as small copies without metadata. It
+ * needs a paid Convex plan but no key.
  */
 export function rules(
   rules: Record<string, string>,
   {
+    reads,
     review = 0.5,
     block = 0.9,
     model = "typesafe/jev-1.14",
-    reads = ["text"],
-  }: Limits & { model?: string; reads?: Kind[] } = {},
+  }: Limits & { reads: Kind[]; model?: string },
 ): ModelSpec {
   const each = (limit: number) =>
     Object.fromEntries(Object.keys(rules).map((name) => [name, limit]));
@@ -164,14 +187,14 @@ export function openai({
 /**
  * Scores content with an action of your own that returns `{ category: 0..1 }`,
  * or null for a file it cannot read, which goes to review. `reads` says what it
- * looks at, so content it ignores cannot pass unchecked. With `shrink` it gets a
- * JPEG of about 1024 pixels without metadata instead of the original file.
+ * looks at, so content it ignores cannot pass unchecked. It gets a JPEG of about
+ * 1024 pixels without metadata, or the original file with `shrink: false`.
  */
 export function custom(
   action: CustomModel,
   {
     reads,
-    shrink,
+    shrink = true,
     ...limits
   }: CategoryLimits & { reads: Kind[]; shrink?: boolean },
 ): ModelSpec {

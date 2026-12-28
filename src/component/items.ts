@@ -27,6 +27,7 @@ import {
 } from "./_generated/server.js";
 
 const PURGE_BATCH = 200;
+const KEPT_REPORTS = 200;
 const SHOWN_REPORTS = 10;
 const MAX_REASON_LENGTH = 1000;
 const MAX_REPORTER_LENGTH = 200;
@@ -159,13 +160,27 @@ async function purgeReports(ctx: MutationCtx, itemId: Id<"items">) {
 }
 
 /** Forgets an item, its reports, and any check in flight. */
-async function forget(ctx: MutationCtx, ref: Ref) {
-  const item = await find(ctx, ref);
-  if (!item) return;
+async function forget(ctx: MutationCtx, item: Doc<"items">) {
   await cancel(ctx, item);
   if (item.retry) await ctx.scheduler.cancel(item.retry);
   await ctx.db.delete("items", item._id);
   await purgeReports(ctx, item._id);
+}
+
+/** Moves reports nobody has answered, so that an edit cannot get rid of them. */
+async function keepReports(
+  ctx: MutationCtx,
+  { _id, reports }: Doc<"items">,
+  itemId: Id<"items">,
+) {
+  const open = await ctx.db
+    .query("reports")
+    .withIndex("by_item", (q) => q.eq("itemId", _id))
+    .order("desc")
+    .take(Math.min(reports, KEPT_REPORTS));
+  for (const { _id: report } of open)
+    await ctx.db.patch("reports", report, { itemId });
+  await ctx.db.patch("items", itemId, { reports });
 }
 
 export const submit = mutation({
@@ -181,8 +196,12 @@ export const submit = mutation({
   returns: v.null(),
   handler: async (ctx, { policy, id, maxParallelism, ...job }) => {
     // New content starts over, so a result for the old content finds nothing to update.
-    await forget(ctx, { policy, id });
+    const old = await find(ctx, { policy, id });
     const { _id: itemId } = await create(ctx, { policy, id }, "pending");
+    if (old) {
+      await keepReports(ctx, old, itemId);
+      await forget(ctx, old);
+    }
     const pool = new Workpool(components.workpool, {
       maxParallelism,
       retryActionsByDefault: true,
@@ -423,7 +442,8 @@ export const remove = mutation({
   args: ref,
   returns: v.null(),
   handler: async (ctx, ref) => {
-    await forget(ctx, ref);
+    const item = await find(ctx, ref);
+    if (item) await forget(ctx, item);
     return null;
   },
 });

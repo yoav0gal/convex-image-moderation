@@ -11,6 +11,8 @@ export const moderation: Moderation<"photo"> = new Moderation(
           // Only runs if `nsfw()` did not block the photo already.
           custom(internal.detector.score, {
             reads: ["image"],
+            // The original is fine here, because it stays in this deployment.
+            shrink: false,
             review: { nsfw: 0.5 },
           }),
         ],

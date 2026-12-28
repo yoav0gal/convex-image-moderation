@@ -1,6 +1,6 @@
 {
   "name": "convex-image-moderation",
-  "description": "Image moderation for Convex. Checks photos inside your own deployment with small built-in models, and plugs into any other model.",
+  "description": "Image moderation for Convex. Checks photos and text inside your own deployment with small built-in models, and plugs into OpenAI or any other model.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/yoav0gal/convex-image-moderation.git"

@@ -7,6 +7,8 @@ npm run check      # tests, types and lint
 npm run test:e2e   # the demo's whole flow on a local backend
 ```
 
+`npm run check` builds the package first, which the tests need in a new clone.
+
 Three more, for changes to packaging, open models or speed:
 
 ```sh
@@ -60,6 +62,19 @@ a result differs from the committed file, so anybody can check where the
 binaries came from. A build on macOS gives the same scores but orders its bytes
 differently. If yours does not match, commit the `engines` artifact from the
 failed run.
+
+## The first release
+
+npm can only trust a workflow for a package that exists. So publish the first
+version by hand, from a new clone:
+
+```sh
+npm ci && npm run check && npm run test:e2e
+npm publish --access public
+npm trust github convex-image-moderation --repo yoav0gal/convex-image-moderation --file release.yml
+```
+
+Then add an environment called `npm` in the repository's settings.
 
 ## Releasing
 

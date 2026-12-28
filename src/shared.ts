@@ -96,6 +96,11 @@ export const vModel = v.union(
   v.object({ type: v.literal("nsfw"), ...limits }),
   v.object({ type: v.literal("quick"), ...limits }),
   v.object({
+    type: v.literal("words"),
+    words: v.array(v.string()),
+    ...limits,
+  }),
+  v.object({
     type: v.literal("rules"),
     model: v.string(),
     rules: v.record(v.string(), v.string()),

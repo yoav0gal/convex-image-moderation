@@ -19,7 +19,7 @@ advice.
 | Hate, and praise of terrorism                     | Block                         | `storeRules`                                            |
 | Encouraging suicide, self-harm or eating disorder | Block                         | `storeRules`                                            |
 | Selling drugs, cannabis, tobacco or weapons       | Block                         | `storeRules`                                            |
-| Threats and bullying                              | Block, or let a person decide | `storeRules` for text, and reports                      |
+| Threats and bullying                              | Block, or let a person decide | `words()` finds some, `storeRules` more, and reports    |
 | Intimate photos shared without consent            | Remove quickly                | Reports. A model cannot see who agreed to what.         |
 | Sexual abuse of children                          | Remove, and report to the law | **Nothing here.** Use a service made for it (see below) |
 
@@ -28,15 +28,15 @@ selling, encouraging and sexualizing.
 
 ## What else they require
 
-| Requirement                                                           | Who asks                           | With this component                                                                                            |
-| --------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| A filter for objectionable content                                    | Apple, Google                      | A policy                                                                                                       |
-| A way to report content, and a timely answer                          | Apple, Google                      | `report`, `list` and `resolve`                                                                                 |
-| A way to block other users                                            | Apple, Google                      | Build it in your app                                                                                           |
-| Contact details that people can find                                  | Apple                              | Put them in your app                                                                                           |
-| Terms that people accept before they post                             | Google                             | Show them in your app                                                                                          |
-| Published standards against child abuse                               | Google, for social and dating apps | [Google explains them](https://support.google.com/googleplay/android-developer/answer/14747720)                |
-| Permission before personal data goes to other companies, including AI | Apple                              | Not needed for the built-in models. Ask first if you use `rules()` on photos, `openai()` or an outside server. |
+| Requirement                                                           | Who asks                           | With this component                                                                                                          |
+| --------------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| A filter for objectionable content                                    | Apple, Google                      | A policy. `[quick(), nsfw(), words(list)]` is one without other companies                                                    |
+| A way to report content, and a timely answer                          | Apple, Google                      | `report`, `list` and `resolve`                                                                                               |
+| A way to block other users                                            | Apple, Google                      | Build it in your app                                                                                                         |
+| Contact details that people can find                                  | Apple                              | Put them in your app                                                                                                         |
+| Terms that people accept before they post                             | Google                             | Show them in your app                                                                                                        |
+| Published standards against child abuse                               | Google, for social and dating apps | [Google explains them](https://support.google.com/googleplay/android-developer/answer/14747720)                              |
+| Permission before personal data goes to other companies, including AI | Apple                              | Not needed for the built-in models and `words()`. Ask first if you use `rules()` on photos, `openai()` or an outside server. |
 
 ## Child safety
 

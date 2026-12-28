@@ -1,20 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 352" role="img" aria-label="Photos go from your app into your Convex deployment, where nsfw(), quick() and openModel() score them. Decision models, OpenAI and your own server get a photo only if you add them." font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 352" role="img" aria-label="Photos and text go from your app into your Convex deployment, where quick(), nsfw(), words() and openModel() check them. Decision models, OpenAI and your own server get content only if you add them." font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#55655e"/></marker></defs>
 <rect x="170" y="10" width="458" height="332" rx="16" fill="#eef6f1" stroke="#2f8f5b" stroke-width="1.75"/><text x="190" y="40" font-size="16" font-weight="650" fill="#1f7a4a">Your Convex deployment</text>
 <rect x="12" y="124" width="112" height="66" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
 <text x="28" y="152" font-size="16" font-weight="650" fill="#17211d">Your app</text>
-<text x="28" y="174" font-size="13.5" fill="#55655e">a photo</text>
+<text x="28" y="174" font-size="13.5" fill="#55655e">photos, text</text>
 <path d="M124 157H168" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)"/>
 <rect x="190" y="56" width="262" height="82" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
-<text x="206" y="84" font-size="16" font-weight="650" fill="#17211d" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">nsfw(), quick()</text>
+<text x="206" y="84" font-size="16" font-weight="650" fill="#17211d" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">quick(), nsfw(), words()</text>
 <text x="206" y="106" font-size="13.5" fill="#55655e">Built in. A fraction of a second.</text>
-<text x="206" y="125" font-size="13.5" fill="#55655e">Nudity, and gore with quick().</text>
+<text x="206" y="125" font-size="13.5" fill="#55655e">Nudity, gore, and your word list.</text>
 <rect x="190" y="150" width="262" height="82" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
 <text x="206" y="178" font-size="16" font-weight="650" fill="#17211d" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">openModel()</text>
 <text x="206" y="200" font-size="13.5" fill="#55655e">A model from Hugging Face.</text>
 <text x="206" y="219" font-size="13.5" fill="#55655e">Small ones take half a second.</text>
 <rect x="190" y="244" width="262" height="82" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
-<text x="206" y="272" font-size="16" font-weight="650" fill="#17211d">Small copy</text>
+<text x="206" y="272" font-size="16" font-weight="650" fill="#17211d">Small copy of a photo</text>
 <text x="206" y="294" font-size="13.5" fill="#55655e">About 1024 pixels, and nothing</text>
 <text x="206" y="313" font-size="13.5" fill="#55655e">about when or where it was taken.</text>
 <rect x="506" y="90" width="104" height="108" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
@@ -32,10 +32,10 @@
 <rect x="692" y="150" width="216" height="82" rx="10" fill="#ffffff" stroke="#8b9a92" stroke-width="1.5" stroke-dasharray="5 5"/>
 <text x="708" y="178" font-size="16" font-weight="650" fill="#17211d">Decision models</text>
 <text x="708" y="200" font-size="13.5" fill="#55655e">Answer rules you write.</text>
-<text x="708" y="219" font-size="13.5" fill="#55655e">Get photos if you add one.</text>
+<text x="708" y="219" font-size="13.5" fill="#55655e">Get content if you add one.</text>
 <rect x="692" y="260" width="216" height="82" rx="10" fill="#ffffff" stroke="#8b9a92" stroke-width="1.5" stroke-dasharray="5 5"/>
 <text x="708" y="288" font-size="16" font-weight="650" fill="#17211d">OpenAI, your own server</text>
-<text x="708" y="310" font-size="13.5" fill="#55655e">Get photos if you add them.</text>
+<text x="708" y="310" font-size="13.5" fill="#55655e">Get content if you add them.</text>
 <text x="708" y="329" font-size="13.5" fill="#55655e">Yours can get the original.</text>
 <path d="M452 285H562C660 285 640 191 690 191" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)" stroke-dasharray="5 5"/>
 <path d="M452 285H600C660 285 650 301 690 301" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)" stroke-dasharray="5 5"/>

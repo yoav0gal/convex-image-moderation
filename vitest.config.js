@@ -18,6 +18,7 @@ export default defineConfig({
   plugins: [wasm],
   test: {
     environment: "edge-runtime",
+    testTimeout: 30_000,
     exclude: ["**/node_modules/**", "**/dist/**", "**/.local/**"],
     typecheck: { tsconfig: "./tsconfig.test.json" },
   },

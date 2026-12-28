@@ -83,6 +83,7 @@ photo: {
     nsfw(),
     custom(internal.detector.score, {
       reads: ["image"],
+      shrink: false, // the original, because it stays in your deployment
       review: { nsfw: 0.5 },
     }),
   ],
@@ -244,8 +245,9 @@ somewhere else.
 - **`nsfw()` and `openModel()`** keep them in your Convex deployment, in memory.
   `openModel()` asks Hugging Face for the model's files, so Hugging Face sees
   that a server downloads that model. It gets nothing about the photo.
-- **Your own server** gets every photo that the models before it did not block.
-  What happens to it there is up to you.
+- **Your own server** gets a small copy of every photo that the models before it
+  did not block, or the original with `shrink: false`. What happens to it there
+  is up to you.
 - **Convex** hosts your deployment, and it stores the photos you put in file
   storage.
 

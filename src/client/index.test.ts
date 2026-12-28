@@ -25,6 +25,7 @@ import {
   quick,
   openai,
   rules,
+  words,
   customModelReturns,
   type Outcome,
   type Policy,
@@ -130,7 +131,7 @@ function setup(
   return { t, moderation, settled, store, told, get, list };
 }
 
-const words = (count: number) => Array(count).fill("word").join(" ");
+const say = (count: number) => Array(count).fill("word").join(" ");
 
 beforeEach(() => {
   bugs.clear();
@@ -234,7 +235,7 @@ describe("check", () => {
     const outcome = await t.action(
       async (ctx) =>
         await moderation.check(ctx, "photo", {
-          text: words(1),
+          text: say(1),
           image: new ArrayBuffer(8),
         }),
     );
@@ -259,6 +260,42 @@ describe("check", () => {
       scores: { nsfw: 0.6, gore: 0.9 },
     });
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test("looks for words before text leaves", async () => {
+    const calls = vi.fn(async () => Response.json({}));
+    vi.stubGlobal("fetch", calls);
+    const { t, moderation } = setup({
+      policy: {
+        models: [
+          rules({ rude: "Is rude." }, { reads: ["text"] }),
+          words(["jerk"]),
+        ],
+      },
+    });
+    const outcome = await t.action(
+      async (ctx) =>
+        await moderation.check(ctx, "photo", { text: "You JERK!" }),
+    );
+    expect(outcome).toEqual({
+      decision: "block",
+      scores: { words: 1 },
+      reasons: ["words"],
+    });
+    expect(calls).not.toHaveBeenCalled();
+  });
+
+  test("sends words to review when told to", async () => {
+    const { t, moderation } = setup({
+      policy: { models: [words(["jerk"], { decision: "review" })] },
+    });
+    const decide = (text: string) =>
+      t.action(
+        async (ctx) =>
+          (await moderation.check(ctx, "photo", { text })).decision,
+      );
+    expect(await decide("jerk")).toBe("review");
+    expect(await decide("hello")).toBe("allow");
   });
 
   test("runs models in order and stops at the first block", async () => {
@@ -429,7 +466,6 @@ describe("photos for models elsewhere", () => {
       "custom()",
       custom(seesPhotos, {
         reads: ["image"],
-        shrink: true,
         block: { boat: 0.9 },
       }),
     ],
@@ -463,9 +499,11 @@ describe("photos for models elsewhere", () => {
     expect(seen[0]).not.toContain("Exif");
   });
 
-  test("rules() leaves photos alone unless told to read them", async () => {
+  test("rules() leaves photos alone when told to read text", async () => {
     const { t, moderation } = setup({
-      policy: { models: [nsfw(), rules({ spam: "Is spam." })] },
+      policy: {
+        models: [nsfw(), rules({ spam: "Is spam." }, { reads: ["text"] })],
+      },
     });
     const fetch = vi.fn(async (_url: string, _init: { body: string }) =>
       Response.json({ answers: { spam: { type: "noul", noul: 0.6 } } }),
@@ -487,8 +525,8 @@ describe("submit", () => {
   test("decides in the background and tells the app", async () => {
     const { t, moderation, settled, told, get } = setup();
     await t.run(async (ctx) => {
-      await moderation.submit(ctx, "text", "a", { text: words(1) });
-      await moderation.submit(ctx, "text", "b", { text: words(9) });
+      await moderation.submit(ctx, "text", "a", { text: say(1) });
+      await moderation.submit(ctx, "text", "b", { text: say(9) });
     });
     expect(await get("text", "a")).toMatchObject({ decision: "pending" });
     expect(await told()).toEqual([]);
@@ -508,8 +546,8 @@ describe("submit", () => {
   test("only decides about the newest content", async () => {
     const { t, moderation, settled, told, get } = setup();
     await t.run(async (ctx) => {
-      await moderation.submit(ctx, "text", "a", { text: words(1) });
-      await moderation.submit(ctx, "text", "a", { text: words(9) });
+      await moderation.submit(ctx, "text", "a", { text: say(1) });
+      await moderation.submit(ctx, "text", "a", { text: say(9) });
     });
     await settled();
     expect(await get("text", "a")).toMatchObject({ decision: "block" });
@@ -530,10 +568,27 @@ describe("submit", () => {
     expect(await told()).toEqual([["a", "review", "model"]]);
   });
 
+  test("tries again for a model that is down when another cannot read it", async () => {
+    const { t, moderation } = setup({
+      policy: {
+        models: [
+          custom(countWords, { reads: ["text"], block: { words: 1 } }),
+          rules({ spam: "Is spam." }, { reads: ["text"] }),
+        ],
+      },
+    });
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 500 }));
+    const outcome = await t.action(
+      async (ctx) =>
+        await moderation.check(ctx, "photo", { text: "gibberish" }),
+    );
+    expect(outcome).toMatchObject({ decision: "review", error: "unavailable" });
+  });
+
   test("forgets removed items, even while they are being checked", async () => {
     const { t, moderation, settled, told, get, list } = setup();
     await t.run(async (ctx) => {
-      await moderation.submit(ctx, "text", "a", { text: words(9) });
+      await moderation.submit(ctx, "text", "a", { text: say(9) });
       await moderation.report(ctx, "text", "a", { by: "ann" });
       await moderation.remove(ctx, "text", "a");
       await moderation.remove(ctx, "text", "never existed");
@@ -552,7 +607,7 @@ describe("when onDecision throws", () => {
     const submit = (count: number) =>
       t.run(
         async (ctx) =>
-          await moderation.submit(ctx, "text", "a", { text: words(count) }),
+          await moderation.submit(ctx, "text", "a", { text: say(count) }),
       );
     const resolve = async (decision: "allow" | "block") => {
       const { version } = (await get("text", "a"))!;
@@ -669,6 +724,41 @@ describe("reports and people", () => {
     ]);
   });
 
+  test("an edit does not get rid of open reports", async () => {
+    const { t, moderation, settled, get, list } = setup();
+    const submit = async () => {
+      await t.run(
+        async (ctx) =>
+          await moderation.submit(ctx, "text", "p", { text: say(1) }),
+      );
+      await settled();
+    };
+    const report = (by: string) =>
+      t.run(async (ctx) => await moderation.report(ctx, "text", "p", { by }));
+    await report("ann");
+    await submit();
+    expect(await get("text", "p")).toMatchObject({ source: "report" });
+    await submit();
+    const [item] = await list();
+    expect(item).toMatchObject({
+      decision: "review",
+      reportCount: 1,
+      reports: [{ by: "ann" }],
+    });
+
+    await t.run(
+      async (ctx) =>
+        await moderation.resolve(ctx, "text", "p", {
+          version: item.version,
+          decision: "allow",
+        }),
+    );
+    await submit();
+    expect(await get("text", "p")).toMatchObject({ decision: "allow" });
+    await report("ann");
+    expect(await get("text", "p")).toMatchObject({ decision: "review" });
+  });
+
   test("a person's decision stands until somebody new reports", async () => {
     const { t, moderation, get, list, told } = setup();
     const report = (by: string) =>
@@ -721,7 +811,7 @@ describe("reports and people", () => {
     const { t, moderation, settled, get } = setup();
     const submit = (text: string) =>
       t.run(async (ctx) => await moderation.submit(ctx, "text", "a", { text }));
-    await submit(words(6));
+    await submit(say(6));
     await settled();
     const { version } = (await get("text", "a"))!;
     const allow = () =>
@@ -732,7 +822,7 @@ describe("reports and people", () => {
             decision: "allow",
           }),
       );
-    await submit(words(9));
+    await submit(say(9));
     await expect(allow()).rejects.toThrow("since it was reviewed");
     await settled();
     expect(await get("text", "a")).toMatchObject({ decision: "block" });
@@ -743,7 +833,7 @@ describe("reports and people", () => {
   test("a person can decide before the model does", async () => {
     const { t, moderation, settled, get, told } = setup();
     await t.run(async (ctx) => {
-      await moderation.submit(ctx, "text", "a", { text: words(9) });
+      await moderation.submit(ctx, "text", "a", { text: say(9) });
       const { version } = (await moderation.get(ctx, "text", "a"))!;
       await moderation.resolve(ctx, "text", "a", {
         version,
@@ -761,7 +851,7 @@ describe("reports and people", () => {
   test("reports during a check count once it allows the content", async () => {
     const { t, moderation, settled, get } = setup();
     await t.run(async (ctx) => {
-      await moderation.submit(ctx, "text", "a", { text: words(1) });
+      await moderation.submit(ctx, "text", "a", { text: say(1) });
       await moderation.report(ctx, "text", "a", { by: "ann" });
     });
     await settled();
@@ -773,9 +863,9 @@ describe("reports and people", () => {
 });
 
 test("limits that make no sense fail right away", () => {
-  expect(() => rules({ spam: "Is spam." }, { block: 90 })).toThrow(
-    "Moderation limits go from 0 to 1, not 90",
-  );
+  expect(() =>
+    rules({ spam: "Is spam." }, { reads: ["text"], block: 90 }),
+  ).toThrow("Moderation limits go from 0 to 1, not 90");
   expect(() => custom(countWords, { reads: [], block: { words: 1 } })).toThrow(
     "has to read",
   );
@@ -783,6 +873,8 @@ test("limits that make no sense fail right away", () => {
     "would allow everything",
   );
   expect(() => openai({ review: {} })).toThrow("would allow everything");
+  expect(() => words([])).toThrow("needs words");
+  expect(() => words(["jerk", "..."])).toThrow("needs words");
   const misspelled = { review: { goer: 0.2 } } as object;
   expect(() => quick(misspelled)).toThrow('not "goer"');
 });

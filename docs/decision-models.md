@@ -9,7 +9,7 @@ rules(
   { weapon: "Shows or offers a gun, a knife or ammunition." },
   {
     model: "typesafe/jev-1.14", // any decision model on the gateway
-    reads: ["text", "image"], // only text if you leave this out
+    reads: ["text", "image"], // or only one of them
     review: 0.5,
     block: 0.9,
   },
@@ -92,8 +92,8 @@ of using another one. Convex marks the models that have one with "ZDR" in
 
 Several companies offer the same API themselves, and
 [OpenRouter](https://openrouter.ai/docs/guides/community/multimodal-decisions)
-has most of these models. Call one from a `custom()` model. `shrink` gives it
-the same small copy:
+has most of these models. Call one from a `custom()` model, which gets the same
+small copy:
 
 ```ts
 // convex/decide.ts
@@ -145,7 +145,6 @@ listing: {
     quick(),
     custom(internal.decide.score, {
       reads: ["text", "image"],
-      shrink: true,
       review: { weapon: 0.5 },
       block: { weapon: 0.9 },
     }),
