@@ -71,7 +71,8 @@ version by hand, from a new clone:
 ```sh
 npm ci && npm run check && npm run test:e2e
 npm publish --access public
-npm trust github convex-image-moderation --repo yoav0gal/convex-image-moderation --file release.yml
+npx npm@latest trust github convex-image-moderation --allow-publish \
+  --repo yoav0gal/convex-image-moderation --file release.yml --env npm
 ```
 
 Then add an environment called `npm` in the repository's settings.
