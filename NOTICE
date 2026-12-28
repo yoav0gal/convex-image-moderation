@@ -1,12 +1,12 @@
 convex-image-moderation
 Copyright 2026 Yoav Gal
 
-src/component/engine.wasm contains weights derived from
+engine.wasm contains weights derived from
 Marqo/nsfw-image-detection-384, Copyright Marqo, licensed under Apache 2.0.
 The weights were rounded to 7 bits.
 https://huggingface.co/Marqo/nsfw-image-detection-384
 
-src/component/quick.wasm contains weights derived from
+quick.wasm contains weights derived from
 OwenElliott/image-safety-classifier-s, licensed under the MIT License below.
 Copyright (c) 2026 Owen Elliott
 The weights were rounded to 7 bits, and some layers were merged.
@@ -16,13 +16,13 @@ That model is a fine-tuned version of timm/swiftformer_s.dist_in1k, from
 SwiftFormer, licensed under Apache 2.0.
 https://github.com/Amshaker/SwiftFormer
 
-These and src/component/shrink.wasm also contain these Rust crates, used under Apache 2.0:
+These and shrink.wasm also contain these Rust crates, used under Apache 2.0:
 bitflags, cfg-if, crc32fast, fdeflate, flate2, image-webp,
 jpeg-decoder, miniz_oxide, png, quick-error, and adler2.
 
 byteorder-lite, used under the Unlicense.
 
-src/component/shrink.wasm contains jpeg-encoder, used under Apache 2.0 and the
+shrink.wasm contains jpeg-encoder, used under Apache 2.0 and the
 IJG license. This software is based in part on the work of the Independent JPEG
 Group.
 

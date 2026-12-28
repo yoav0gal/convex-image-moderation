@@ -242,9 +242,9 @@ somewhere else.
 
 ## Where photos go
 
-- **`nsfw()` and `openModel()`** keep them in your Convex deployment, in memory.
-  `openModel()` asks Hugging Face for the model's files, so Hugging Face sees
-  that a server downloads that model. It gets nothing about the photo.
+- **`quick()`, `nsfw()` and `openModel()`** keep them in your Convex deployment,
+  in memory. `openModel()` asks Hugging Face for the model's files, so Hugging
+  Face sees that a server downloads that model. It gets nothing about the photo.
 - **Your own server** gets a small copy of every photo that the models before it
   did not block, or the original with `shrink: false`. What happens to it there
   is up to you.

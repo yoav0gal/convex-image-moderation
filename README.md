@@ -264,14 +264,14 @@ need to:
 - let people block each other, and show how to reach you
 - have people accept your terms before they post, for Google Play
 - answer reports in good time
-- publish your rules against child abuse, for social and dating apps on Google
-  Play
+- publish your rules against child abuse, for social, dating and random chat
+  apps on Google Play
 - check names, captions and other text too, if your app has them
 
 For profile photos and logos, `[quick(), nsfw()]` with reports is a reasonable
-start. For a public feed, where people post anything, add `storeRules` or
-`openai()`. [What the app stores ask for](docs/app-stores.md) goes through it
-line by line.
+start. For a public feed, where people post anything, add `storeRules`. It finds
+much more, and sends the content to an outside model.
+[What the app stores ask for](docs/app-stores.md) goes through it line by line.
 
 ## Models
 
@@ -324,7 +324,7 @@ listing: {
 The host gets a small copy of the photo. The gateway is asked to use only hosts
 with a zero-data-retention policy that do not train on what they get. Convex
 still keeps usage and billing records. A thousand photos cost from about $0.04.
-[Decision models](docs/decision-models.md) compares the 24 we ran on photos.
+[Decision models](docs/decision-models.md) compares the ones we ran on photos.
 
 `storeRules` is a set of rules for what the App Store and Google Play want kept
 out: sexual content, violence, hate, extremism, encouraging self-harm,
@@ -403,9 +403,9 @@ Read this before you rely on it.
 
 - The built-in models look for sexual content and gore, and nothing else. They
   do not read. Of 14 pictures with a threat, an insult or an offer of drugs
-  written on them, they let all 14 pass, and `rules(storeRules)` blocked all 14.
-- It does not check text without another company. `openai()` and `rules()` read
-  text, and a `custom()` model can.
+  written on them, they let all 14 pass, and `storeRules` blocked all 14.
+- It has no built-in model for text. `openai()` and `rules()` read text, and a
+  `custom()` model can.
 - `quick()` misses gore more often than nudity. Its author reports that it finds
   75% of it, and calls their gore examples too few.
 - **It is not a child safety tool.** It cannot tell anyone's age and does not

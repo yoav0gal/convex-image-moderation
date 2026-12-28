@@ -66,7 +66,8 @@ failed run.
 ## The first release
 
 npm can only trust a workflow for a package that exists. So publish the first
-version by hand, from a new clone:
+version by hand, from a new clone. Make the repository public before that,
+because npm loads the pictures in the README from it:
 
 ```sh
 npm ci && npm run check && npm run test:e2e
