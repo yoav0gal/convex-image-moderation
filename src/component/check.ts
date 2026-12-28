@@ -151,19 +151,30 @@ async function ask(
     case "nsfw":
       if (!content.image) return null;
       return await ctx.runAction(internal.nsfw.score, { image: content.image });
-    case "rules":
-      if (!content.text) return null;
-      return await decide(model.model, model.rules, content.text);
-    case "openai":
-      return await openai(model, only(content, model.reads));
+    case "quick":
+      if (!content.image) return null;
+      return await ctx.runAction(internal.quick.score, {
+        image: content.image,
+      });
+    case "rules": {
+      const small = await shrink(ctx, only(content, model.reads));
+      return "error" in small ? small : await decide(model, small);
+    }
+    case "openai": {
+      const small = await shrink(ctx, only(content, model.reads));
+      return "error" in small ? small : await openai(model, small);
+    }
     case "custom": {
       const handle = model.handle as FunctionHandle<
         "action",
         Content,
         Record<string, number> | null
       >;
+      const read = only(content, model.reads);
+      const sent = model.shrink ? await shrink(ctx, read) : read;
+      if ("error" in sent) return sent;
       try {
-        const scores = await ctx.runAction(handle, only(content, model.reads));
+        const scores = await ctx.runAction(handle, sent);
         return scores ? { scores } : { error: "unsupported" };
       } catch (error) {
         // Node.js actions take 5 MiB, so trying again would not help.
@@ -183,12 +194,26 @@ function only({ text, image }: Content, reads: Kind[]): Content {
   };
 }
 
+/** Swaps the photo for a small JPEG that says nothing about where it was taken. */
+async function shrink(
+  ctx: ActionCtx,
+  { text, image }: Content,
+): Promise<Content | { error: ModerationError }> {
+  if (!image) return { text };
+  const copy = await ctx.runAction(internal.shrink.copy, { image });
+  return "error" in copy ? copy : { text, ...copy };
+}
+
+function dataUrl(jpeg: ArrayBuffer) {
+  return `data:image/jpeg;base64,${Base64.fromByteArray(new Uint8Array(jpeg))}`;
+}
+
 /** Asks a decision model for the probability that each rule holds. */
 async function decide(
-  model: string,
-  rules: Record<string, string>,
-  text: string,
-): Promise<Scored> {
+  { model, rules }: Extract<Model, { type: "rules" }>,
+  { text, image }: Content,
+): Promise<Scored | null> {
+  if (!text && !image) return null;
   const token = await getServiceToken("ai-gateway").catch((error: Error) => {
     if (!/AiGateway(Disabled|Unavailable)|authenticated/.test(error.message))
       throw error;
@@ -206,7 +231,12 @@ async function decide(
     answers: Record<string, { noul: number }>;
   }>("https://ai-gateway.convex.dev/alpha/decisions", token, {
     model,
-    state: { content: text },
+    state: [
+      ...(text ? [text] : []),
+      ...(image
+        ? [{ type: "image_url", image_url: { url: dataUrl(image) } }]
+        : []),
+    ],
     questions,
     provider: { zdr: true, data_collection: "deny" },
   });
@@ -230,17 +260,15 @@ async function openai(
   const input: { type: string; [field: string]: unknown }[] = [];
   if (content.text) input.push({ type: "text", text: content.text });
   if (content.image) {
-    const type = mimeType(new Uint8Array(content.image));
-    if (!type) return { error: "unsupported" };
-    const data = Base64.fromByteArray(new Uint8Array(content.image));
     input.push({
       type: "image_url",
-      image_url: { url: `data:${type};base64,${data}` },
+      image_url: { url: dataUrl(content.image) },
     });
   }
   if (!input.length) return null;
   const { results } = await post<{
     results: {
+      flagged?: boolean;
       categories: Record<string, boolean>;
       category_scores: Record<string, number>;
       category_applied_input_types: Record<string, Kind[]>;
@@ -250,6 +278,9 @@ async function openai(
   const { categories, category_scores: scores } = result;
   // OpenAI scores some categories, like hate, as 0 for images without looking.
   const limited = Object.keys({ ...review, ...block });
+  const flagged = Object.keys(categories).filter((name) => categories[name]);
+  if (result.flagged && !flagged.length)
+    throw new Error("OpenAI flagged it without a category");
   for (const { type } of input) {
     const kind = type === "text" ? "text" : "image";
     const reads = (name: string) =>
@@ -259,14 +290,18 @@ async function openai(
         `OpenAI does not check ${kind} for ${limited.join(", ")}`,
       );
     }
+    const checked = Object.keys(categories).filter(reads);
+    if (
+      !checked.length ||
+      !checked.every((name) => typeof categories[name] === "boolean")
+    )
+      throw new Error(`OpenAI did not check the ${kind}`);
   }
-  return {
-    scores,
-    flagged: Object.keys(categories).filter((name) => categories[name]),
-  };
+  return { scores, flagged };
 }
 
 async function post<T>(url: string, token: string, body: object): Promise<T> {
+  const { host } = new URL(url);
   const response = await fetch(url, {
     method: "POST",
     headers: {
@@ -276,23 +311,19 @@ async function post<T>(url: string, token: string, body: object): Promise<T> {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  const { host } = new URL(url);
-  if ([401, 403, 404].includes(response.status)) {
-    throw new ConvexError(
-      `${host} answered ${response.status}. Check the key and the model name.`,
-    );
+  if (!response.ok) {
+    // What it says can repeat the content, so only the status goes into logs.
+    const message = `${host} answered ${response.status}`;
+    if ([401, 403, 404].includes(response.status)) {
+      throw new ConvexError(
+        `${message}. Check the key and the model name. A gateway model also needs a host that keeps no data.`,
+      );
+    }
+    throw new Error(message);
   }
-  if (!response.ok) throw new Error(`${host} answered ${response.status}`);
-  return (await response.json()) as T;
-}
-
-function mimeType(bytes: Uint8Array) {
-  const starts = (text: string, at = 0) =>
-    [...text].every((char, i) => bytes[at + i] === char.charCodeAt(0));
-  if (starts("\xff\xd8\xff")) return "image/jpeg";
-  if (starts("\x89PNG")) return "image/png";
-  if (starts("RIFF") && starts("WEBP", 8)) return "image/webp";
-  return null;
+  return (await response.json().catch(() => {
+    throw new Error(`${host} did not send valid JSON`);
+  })) as T;
 }
 
 async function download(

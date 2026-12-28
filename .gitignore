@@ -5,4 +5,4 @@ target/
 .env.local
 *.tsbuildinfo
 .DS_Store
-engine/weights.bin
+engine/*.bin

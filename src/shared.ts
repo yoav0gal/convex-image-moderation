@@ -74,6 +74,19 @@ export type Scored =
   | { scores: Record<string, number>; flagged?: string[] }
   | { error: ModerationError };
 
+/** What a built-in model answers. */
+export const vBuiltIn = v.union(
+  v.object({ scores: vScores }),
+  v.object({ error: vError }),
+);
+
+/** What is left of a photo after `shrink.ts`: a small JPEG, or why there is none. */
+export const vCopy = v.union(
+  v.object({ image: v.bytes() }),
+  v.object({ error: vError }),
+);
+export type Copy = Infer<typeof vCopy>;
+
 const vKind = v.union(v.literal("text"), v.literal("image"));
 export type Kind = Infer<typeof vKind>;
 
@@ -81,10 +94,12 @@ const vLimits = v.optional(v.record(v.string(), v.number()));
 const limits = { review: vLimits, block: vLimits };
 export const vModel = v.union(
   v.object({ type: v.literal("nsfw"), ...limits }),
+  v.object({ type: v.literal("quick"), ...limits }),
   v.object({
     type: v.literal("rules"),
     model: v.string(),
     rules: v.record(v.string(), v.string()),
+    reads: v.array(vKind),
     ...limits,
   }),
   v.object({
@@ -97,6 +112,7 @@ export const vModel = v.union(
     type: v.literal("custom"),
     handle: v.string(),
     reads: v.array(vKind),
+    shrink: v.optional(v.boolean()),
     ...limits,
   }),
 );

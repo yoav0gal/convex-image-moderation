@@ -14,3 +14,5 @@ Small images for the tests. All of them are in the public domain.
   is applied.
 - `venus-in-curve.webp`: the same trick, with the picture between two entries of
   a tone curve that is otherwise normal.
+- `gray-on-clear.png`: a gray oval on a transparent page.
+- `lossless.jpg`: a lossless JPEG, a rare kind that the engine refuses.

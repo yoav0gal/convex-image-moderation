@@ -22,17 +22,25 @@ import {
   decisionArgs,
   Moderation,
   nsfw,
+  quick,
   openai,
   rules,
   customModelReturns,
   type Outcome,
   type Policy,
 } from "./index.js";
+import componentSchema from "../component/schema.js";
 import { register } from "../test.js";
+
+vi.mock("convex/server", async (original) => ({
+  ...(await original<typeof import("convex/server")>()),
+  getServiceToken: async () => "gateway-token",
+}));
 
 /** Decisions that make `onDecision` throw, as a bug in the app would. */
 const bugs = new Set<string>();
 const heard = vi.fn();
+const seesPhoto = vi.fn((_image: ArrayBuffer) => {});
 
 const app = {
   onDecision: internalMutationGeneric({
@@ -54,10 +62,25 @@ const app = {
       return { words: text.split(" ").length / 10 };
     },
   }),
+  seesPhotos: internalActionGeneric({
+    args: customModelArgs,
+    returns: customModelReturns,
+    handler: async (_ctx, { image }) => {
+      seesPhoto(image!);
+      return { boat: 0.2 };
+    },
+  }),
 };
-const { onDecision, countWords } = anyApi.app;
+const { onDecision, countWords, seesPhotos } = anyApi.app;
 
-function setup(options: { nsfw?: number; policy?: Partial<Policy> } = {}) {
+function setup(
+  options: {
+    nsfw?: number;
+    explicit?: number;
+    gore?: number;
+    policy?: Partial<Policy>;
+  } = {},
+) {
   const t = convexTest({
     schema: defineSchema({
       decisions: defineTable(v.object(decisionArgs)),
@@ -67,7 +90,7 @@ function setup(options: { nsfw?: number; policy?: Partial<Policy> } = {}) {
       "./app.ts": async () => app,
     },
   });
-  const component = register(t, "moderation", { nsfw: options.nsfw });
+  const component = register(t, "moderation", options);
   const moderation = new Moderation(component, {
     policies: {
       photo: { models: [nsfw()], onDecision, ...options.policy },
@@ -135,6 +158,23 @@ describe("check", () => {
     );
     expect(outcome).toEqual({ decision, reasons, scores: { nsfw: score } });
   });
+
+  test.each([
+    [{ explicit: 0.49, gore: 0.29 }, "allow", []],
+    [{ explicit: 0.1, gore: 0.3 }, "review", ["gore"]],
+    [{ explicit: 0.6, gore: 0.1 }, "block", ["explicit"]],
+  ])(
+    "quick() keeps its other limits: %o",
+    async (scores, decision, reasons) => {
+      const models = [quick({ block: { explicit: 0.6 } })];
+      const { t, moderation } = setup({ ...scores, policy: { models } });
+      const outcome = await t.action(
+        async (ctx) =>
+          await moderation.check(ctx, "photo", { image: new Blob(["pixels"]) }),
+      );
+      expect(outcome).toEqual({ decision, reasons, scores });
+    },
+  );
 
   test("takes a stored file, a blob or bytes", async () => {
     const { t, moderation, store } = setup();
@@ -260,6 +300,51 @@ describe("openai", () => {
     );
   });
 
+  test("does not take an empty answer for a check", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    const read = { hate: ["text"] };
+    for (const result of [
+      { flagged: false, categories: {}, category_applied_input_types: {} },
+      { flagged: true, categories: {}, category_applied_input_types: read },
+      {
+        flagged: true,
+        categories: { hate: false },
+        category_applied_input_types: read,
+      },
+      {
+        flagged: false,
+        categories: { hate: false },
+        category_applied_input_types: {},
+      },
+      {
+        flagged: false,
+        categories: { hate: null },
+        category_applied_input_types: read,
+      },
+    ]) {
+      const scored = { ...result, category_scores: {} };
+      vi.stubGlobal("fetch", async () => Response.json({ results: [scored] }));
+      expect(await ask()).toMatchObject({
+        decision: "review",
+        error: "unavailable",
+      });
+    }
+  });
+
+  test("keeps what OpenAI sends back out of the logs", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const status of [200, 500]) {
+      vi.stubGlobal("fetch", async () => new Response("secret", { status }));
+      expect(await ask()).toMatchObject({ error: "unavailable" });
+    }
+    const logged = log.mock.calls.flat().map(String).join();
+    log.mockRestore();
+    expect(logged).toContain("did not send valid JSON");
+    expect(logged).toContain("answered 500");
+    expect(logged).not.toContain("secret");
+  });
+
   test("refuses limits that do not cover images", async () => {
     vi.stubEnv("OPENAI_API_KEY", "sk-test");
     vi.stubGlobal("fetch", answer(false, 0));
@@ -297,6 +382,84 @@ describe("openai", () => {
 
   test("says what is missing without a key", async () => {
     await expect(ask()).rejects.toThrow("openai() needs OPENAI_API_KEY");
+  });
+});
+
+describe("photos for models elsewhere", () => {
+  // The real files, with the engine that `register` leaves out.
+  const real = import.meta.glob([
+    "../component/**/*.ts",
+    "!../component/**/*.test.ts",
+  ]);
+  const files = import.meta.glob<string>(
+    "../../test-fixtures/venus-rotated.jpg",
+    { query: "?inline", import: "default", eager: true },
+  );
+  const original = async () =>
+    await (await fetch(Object.values(files)[0])).blob();
+  const latin1 = (bytes: string | ArrayBuffer) =>
+    typeof bytes === "string"
+      ? atob(bytes)
+      : new TextDecoder("latin1").decode(bytes);
+
+  test.each([
+    ["rules()", rules({ boat: "Shows a boat." }, { reads: ["text", "image"] })],
+    ["openai()", openai({ block: { sexual: 0.9 } })],
+    [
+      "custom()",
+      custom(seesPhotos, {
+        reads: ["image"],
+        shrink: true,
+        block: { boat: 0.9 },
+      }),
+    ],
+  ])("%s gets a small copy without metadata", async (_name, model) => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    const image = await original();
+    expect(latin1(await image.arrayBuffer())).toContain("Exif");
+    const { t, moderation } = setup({ policy: { models: [model] } });
+    t.registerComponent("moderation", componentSchema, real);
+    const seen: string[] = [];
+    seesPhoto.mockImplementation((bytes) => void seen.push(latin1(bytes)));
+    vi.stubGlobal("fetch", async (_url: string, { body }: { body: string }) => {
+      seen.push(latin1(/data:image\/jpeg;base64,([^"]+)/.exec(body)![1]));
+      return Response.json({
+        answers: { boat: { type: "noul", noul: 0.2 } },
+        results: [
+          {
+            categories: { sexual: false },
+            category_scores: { sexual: 0.2 },
+            category_applied_input_types: { sexual: ["image"] },
+          },
+        ],
+      });
+    });
+    const outcome = await t.action(
+      async (ctx) => await moderation.check(ctx, "photo", { image }),
+    );
+    expect(outcome.decision).toBe("allow");
+    expect(seen).toHaveLength(1);
+    expect(seen[0].slice(0, 2)).toBe("\xff\xd8");
+    expect(seen[0]).not.toContain("Exif");
+  });
+
+  test("rules() leaves photos alone unless told to read them", async () => {
+    const { t, moderation } = setup({
+      policy: { models: [nsfw(), rules({ spam: "Is spam." })] },
+    });
+    const fetch = vi.fn(async (_url: string, _init: { body: string }) =>
+      Response.json({ answers: { spam: { type: "noul", noul: 0.6 } } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const outcome = await t.action(
+      async (ctx) =>
+        await moderation.check(ctx, "photo", {
+          text: "Buy now",
+          image: new Blob(["pixels"]),
+        }),
+    );
+    expect(outcome).toMatchObject({ decision: "review", reasons: ["spam"] });
+    expect(JSON.parse(fetch.mock.calls[0][1].body).state).toEqual(["Buy now"]);
   });
 });
 
@@ -600,6 +763,8 @@ test("limits that make no sense fail right away", () => {
     "would allow everything",
   );
   expect(() => openai({ review: {} })).toThrow("would allow everything");
+  const misspelled = { review: { goer: 0.2 } } as object;
+  expect(() => quick(misspelled)).toThrow('not "goer"');
 });
 
 test("types", () => {

@@ -1,38 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 300" role="img" aria-label="Photos go from your app into your Convex deployment, where nsfw() and openModel() score them. They leave it only if you add your own server or openai()." font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 352" role="img" aria-label="Photos go from your app into your Convex deployment, where nsfw(), quick() and openModel() score them. Decision models, OpenAI and your own server get a photo only if you add them." font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#55655e"/></marker></defs>
-<rect width="920" height="300" fill="#ffffff"/>
-<rect x="176" y="16" width="448" height="268" rx="16" fill="#eef6f1" stroke="#2f8f5b" stroke-width="1.75"/>
-<text x="198" y="46" font-size="16" font-weight="650" fill="#1f7a4a">Your Convex deployment</text>
-<rect x="20" y="126" width="112" height="66" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
-<text x="36" y="154" font-size="16" font-weight="650" fill="#17211d">Your app</text>
-<text x="36" y="177" font-size="13.5" fill="#55655e">a photo</text>
-<path d="M132 159H174" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)"/>
-<rect x="198" y="64" width="250" height="92" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
-<text x="214" y="92" font-size="16" font-weight="650" fill="#17211d" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">nsfw()</text>
-<text x="214" y="115" font-size="13.5" fill="#55655e">Built in. About 0.4 seconds.</text>
-<text x="214" y="134" font-size="13.5" fill="#55655e">Nudity and sexual content.</text>
-<rect x="198" y="172" width="250" height="92" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
-<text x="214" y="200" font-size="16" font-weight="650" fill="#17211d" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">openModel()</text>
-<text x="214" y="223" font-size="13.5" fill="#55655e">An open model that you choose.</text>
-<text x="214" y="242" font-size="13.5" fill="#55655e">Seconds, for background checks.</text>
-<rect x="496" y="110" width="108" height="108" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
-<text x="512" y="138" font-size="16" font-weight="650" fill="#17211d">Decision</text>
-<text x="512" y="161" font-size="13.5" fill="#55655e">allow</text>
-<text x="512" y="180" font-size="13.5" fill="#55655e">review</text>
-<text x="512" y="199" font-size="13.5" fill="#55655e">block</text>
-<path d="M448 110C476 110 468 146 494 148" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)"/>
-<path d="M448 218C476 218 468 182 494 180" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)"/>
-<rect x="690" y="16" width="210" height="86" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
-<text x="706" y="44" font-size="16" font-weight="650" fill="#17211d">Hugging Face</text>
-<text x="706" y="67" font-size="13.5" fill="#55655e">Sends the model file.</text>
-<text x="706" y="86" font-size="13.5" fill="#55655e">Never gets a photo.</text>
-<path d="M690 59H626" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)"/>
-<rect x="690" y="118" width="210" height="72" rx="10" fill="#ffffff" stroke="#8b9a92" stroke-width="1.5" stroke-dasharray="5 5"/>
-<text x="706" y="146" font-size="16" font-weight="650" fill="#17211d">Your own server</text>
-<text x="706" y="169" font-size="13.5" fill="#55655e">Gets photos if you add one.</text>
-<path d="M624 154H688" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)" stroke-dasharray="5 5"/>
-<rect x="690" y="206" width="210" height="72" rx="10" fill="#ffffff" stroke="#8b9a92" stroke-width="1.5" stroke-dasharray="5 5"/>
-<text x="706" y="234" font-size="16" font-weight="650" fill="#17211d">OpenAI</text>
-<text x="706" y="257" font-size="13.5" fill="#55655e">Gets photos if you add it.</text>
-<path d="M624 242H688" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)" stroke-dasharray="5 5"/>
+<rect x="170" y="10" width="458" height="332" rx="16" fill="#eef6f1" stroke="#2f8f5b" stroke-width="1.75"/><text x="190" y="40" font-size="16" font-weight="650" fill="#1f7a4a">Your Convex deployment</text>
+<rect x="12" y="124" width="112" height="66" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
+<text x="28" y="152" font-size="16" font-weight="650" fill="#17211d">Your app</text>
+<text x="28" y="174" font-size="13.5" fill="#55655e">a photo</text>
+<path d="M124 157H168" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)"/>
+<rect x="190" y="56" width="262" height="82" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
+<text x="206" y="84" font-size="16" font-weight="650" fill="#17211d" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">nsfw(), quick()</text>
+<text x="206" y="106" font-size="13.5" fill="#55655e">Built in. A fraction of a second.</text>
+<text x="206" y="125" font-size="13.5" fill="#55655e">Nudity, and gore with quick().</text>
+<rect x="190" y="150" width="262" height="82" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
+<text x="206" y="178" font-size="16" font-weight="650" fill="#17211d" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">openModel()</text>
+<text x="206" y="200" font-size="13.5" fill="#55655e">A model from Hugging Face.</text>
+<text x="206" y="219" font-size="13.5" fill="#55655e">Seconds, for background checks.</text>
+<rect x="190" y="244" width="262" height="82" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
+<text x="206" y="272" font-size="16" font-weight="650" fill="#17211d">Small copy</text>
+<text x="206" y="294" font-size="13.5" fill="#55655e">About 1024 pixels, and nothing</text>
+<text x="206" y="313" font-size="13.5" fill="#55655e">about when or where it was taken.</text>
+<rect x="506" y="90" width="104" height="108" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
+<text x="522" y="118" font-size="16" font-weight="650" fill="#17211d">Decision</text>
+<text x="522" y="140" font-size="13.5" fill="#55655e">allow</text>
+<text x="522" y="159" font-size="13.5" fill="#55655e">review</text>
+<text x="522" y="178" font-size="13.5" fill="#55655e">block</text>
+<path d="M452 97C480 97 478 128 504 128" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)"/>
+<path d="M452 191C480 191 478 164 504 164" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)"/>
+<rect x="692" y="10" width="216" height="82" rx="10" fill="#ffffff" stroke="#c9d3ce" stroke-width="1.5"/>
+<text x="708" y="38" font-size="16" font-weight="650" fill="#17211d">Hugging Face</text>
+<text x="708" y="60" font-size="13.5" fill="#55655e">Sends the model file.</text>
+<text x="708" y="79" font-size="13.5" fill="#55655e">Never gets a photo.</text>
+<path d="M692 40H630" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)"/>
+<rect x="692" y="150" width="216" height="82" rx="10" fill="#ffffff" stroke="#8b9a92" stroke-width="1.5" stroke-dasharray="5 5"/>
+<text x="708" y="178" font-size="16" font-weight="650" fill="#17211d">Decision models</text>
+<text x="708" y="200" font-size="13.5" fill="#55655e">Answer rules you write.</text>
+<text x="708" y="219" font-size="13.5" fill="#55655e">Get photos if you add one.</text>
+<rect x="692" y="260" width="216" height="82" rx="10" fill="#ffffff" stroke="#8b9a92" stroke-width="1.5" stroke-dasharray="5 5"/>
+<text x="708" y="288" font-size="16" font-weight="650" fill="#17211d">OpenAI, your own server</text>
+<text x="708" y="310" font-size="13.5" fill="#55655e">Get photos if you add them.</text>
+<text x="708" y="329" font-size="13.5" fill="#55655e">Yours can get the original.</text>
+<path d="M452 285H562C660 285 640 191 690 191" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)" stroke-dasharray="5 5"/>
+<path d="M452 285H600C660 285 650 301 690 301" fill="none" stroke="#55655e" stroke-width="1.75" marker-end="url(#a)" stroke-dasharray="5 5"/>
 </svg>

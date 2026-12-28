@@ -9,8 +9,8 @@
  */
 
 import type * as contactInfo from "../contactInfo.js";
-import type * as messages from "../messages.js";
 import type * as moderation from "../moderation.js";
+import type * as playground from "../playground.js";
 import type * as posts from "../posts.js";
 
 import type {
@@ -21,8 +21,8 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   contactInfo: typeof contactInfo;
-  messages: typeof messages;
   moderation: typeof moderation;
+  playground: typeof playground;
   posts: typeof posts;
 }>;
 

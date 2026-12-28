@@ -4,7 +4,7 @@ use core::arch::wasm32::*;
 
 /// Finishes four sums at once by transposing them, so each lane needs one addition.
 #[inline(always)]
-fn totals([a, b, c, d]: [v128; 4]) -> v128 {
+pub fn totals([a, b, c, d]: [v128; 4]) -> v128 {
     let ab = i32x4_add(i32x4_shuffle::<0, 4, 1, 5>(a, b), i32x4_shuffle::<2, 6, 3, 7>(a, b));
     let cd = i32x4_add(i32x4_shuffle::<0, 4, 1, 5>(c, d), i32x4_shuffle::<2, 6, 3, 7>(c, d));
     i32x4_add(i64x2_shuffle::<0, 2>(ab, cd), i64x2_shuffle::<1, 3>(ab, cd))
@@ -24,26 +24,6 @@ pub fn dot4_i7(xs: &[i8], row: &[u8]) -> v128 {
             for (n, sum) in sums.iter_mut().enumerate() {
                 let x = v128_load(xs.as_ptr().add(n * width + at).cast());
                 *sum = i32x4_relaxed_dot_i8x16_i7x16_add(x, weights, *sum);
-            }
-        }
-    }
-    totals(sums)
-}
-
-/// Dots four int16 rows of `xs`, each `row.len()` apart, with one `row`.
-/// `row.len()` must be a multiple of eight.
-#[inline(always)]
-pub fn dot4_i16(xs: &[i16], row: &[i16]) -> v128 {
-    let width = row.len();
-    assert!(width.is_multiple_of(8) && xs.len() >= 4 * width);
-    let mut sums = [i32x4_splat(0); 4];
-    for at in (0..width).step_by(8) {
-        // SAFETY: `at + 8 <= width` and every `n * width + at + 8 <= 4 * width <= xs.len()`.
-        unsafe {
-            let weights = v128_load(row.as_ptr().add(at).cast());
-            for (n, sum) in sums.iter_mut().enumerate() {
-                let x = v128_load(xs.as_ptr().add(n * width + at).cast());
-                *sum = i32x4_add(*sum, i32x4_dot_i16x8(x, weights));
             }
         }
     }

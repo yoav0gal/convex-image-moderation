@@ -21,10 +21,11 @@ Please add a test that fails without your fix.
 
 - `src/client`: the `Moderation` class and the models people import.
 - `src/component`: the component. `check.ts` runs models, `items.ts` keeps
-  decisions, `nsfw.ts` calls the engine.
+  decisions, `nsfw.ts`, `quick.ts` and `shrink.ts` each run one engine.
 - `src/onnx.ts`: `openModel()`, for open models in a Node.js action. It is a
   separate import, because `onnxruntime-web` and `sharp` are large and optional.
-- `engine`: the image model in Rust.
+- `engine`: the two built-in image models in Rust, and the code that makes small
+  copies of photos for models elsewhere.
 - `example`: the demo.
 - `examples`: an app with an open model, and a server to host one yourself.
 
@@ -37,21 +38,27 @@ while each policy has its own callback and models. It would split a policy over
 two files, and it would raise the oldest supported Convex from 1.47 to 1.52.
 TypeScript already checks the arguments of what you pass.
 
-## The engine
+## The engines
 
-`src/component/engine.wasm` is built from `engine` and committed, so most
-changes need no Rust. To rebuild it, install [Rust](https://rustup.rs) and
-[uv](https://docs.astral.sh/uv/), then:
+`engine.wasm` (for `nsfw()`), `quick.wasm` and `shrink.wasm` in `src/component`
+are built from `engine` and committed, so most changes need no Rust. To rebuild
+them, install [Rust](https://rustup.rs) and [uv](https://docs.astral.sh/uv/),
+then:
 
 ```sh
 npm run build:engine
 ```
 
-The first build downloads the original model, checks its hash, and writes the
-7-bit weights to `engine/weights.bin`. CI rebuilds the engine on Linux and fails
-if the result differs from the committed file, so anybody can check where the
-binary came from. A build on macOS gives the same scores but orders its bytes
-differently. If yours does not match, commit the `engine` artifact from the
+`image.rs` decodes and shrinks photos for both. `vit.rs` and `swiftformer.rs`
+hold one network each, and `shrink.rs` writes the small copies. Cargo features
+pick one. They are separate files because an action has 64 MB of memory and
+should load one model.
+
+The first build downloads the original models, checks their hashes, and writes
+the 7-bit weights to `engine/*.bin`. CI rebuilds all three on Linux and fails if
+a result differs from the committed file, so anybody can check where the
+binaries came from. A build on macOS gives the same scores but orders its bytes
+differently. If yours does not match, commit the `engines` artifact from the
 failed run.
 
 ## Releasing

@@ -9,8 +9,11 @@
  */
 
 import type * as check from "../check.js";
+import type * as engine from "../engine.js";
 import type * as items from "../items.js";
 import type * as nsfw from "../nsfw.js";
+import type * as quick from "../quick.js";
+import type * as shrink from "../shrink.js";
 
 import type {
   ApiFromModules,
@@ -21,8 +24,11 @@ import { anyApi, componentsGeneric } from "convex/server";
 
 const fullApi: ApiFromModules<{
   check: typeof check;
+  engine: typeof engine;
   items: typeof items;
   nsfw: typeof nsfw;
+  quick: typeof quick;
+  shrink: typeof shrink;
 }> = anyApi as any;
 
 /**

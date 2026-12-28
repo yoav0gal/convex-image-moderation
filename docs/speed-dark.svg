@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 300" role="img" aria-label="Median time for one photo check: quick() 0.34 seconds, rules() with jev-1.14 0.38, nsfw() 0.55, openModel() 3.5. About 0.15 of each is the network." font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<text x="12" y="24" font-size="16" font-weight="650" fill="#e8efeb">Seconds for one photo, asked from a laptop</text>
+<rect x="12" y="41" width="12" height="12" rx="3" fill="#3fae72"/><text x="31" y="52" font-size="13.5" fill="#a3b4ac">The photo stays in your deployment</text>
+<rect x="274" y="41" width="12" height="12" rx="3" fill="#6a94ee"/><text x="293" y="52" font-size="13.5" fill="#a3b4ac">A small copy goes to the model's host</text>
+<rect x="236" y="76" width="24.5" height="196" fill="#212b30"/><text x="236" y="291" font-size="13" fill="#a3b4ac">0.15 of it is the network</text>
+<text x="12" y="97" font-size="15" font-weight="650" fill="#e8efeb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">quick()<tspan font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-weight="400" fill="#a3b4ac"> </tspan></text><text x="12" y="114" font-size="13" fill="#a3b4ac">built in</text>
+<path d="M236 90h50.4a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-50.4z" fill="#3fae72"/><text x="300.4" y="105" font-size="16" font-weight="650" fill="#e8efeb">0.34</text>
+<text x="12" y="144" font-size="15" font-weight="650" fill="#e8efeb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">rules()<tspan font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-weight="400" fill="#a3b4ac"> on photos</tspan></text><text x="12" y="161" font-size="13" fill="#a3b4ac">typesafe/jev-1.14</text>
+<path d="M236 137h56.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-56.8z" fill="#6a94ee"/><text x="306.8" y="152" font-size="16" font-weight="650" fill="#e8efeb">0.38</text>
+<text x="12" y="191" font-size="15" font-weight="650" fill="#e8efeb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">nsfw()<tspan font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-weight="400" fill="#a3b4ac"> </tspan></text><text x="12" y="208" font-size="13" fill="#a3b4ac">built in, stricter on nudity</text>
+<path d="M236 184h84.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-84.0z" fill="#3fae72"/><text x="334.0" y="199" font-size="16" font-weight="650" fill="#e8efeb">0.55</text>
+<text x="12" y="238" font-size="15" font-weight="650" fill="#e8efeb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">openModel()<tspan font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-weight="400" fill="#a3b4ac"> </tspan></text><text x="12" y="255" font-size="13" fill="#a3b4ac">14 times the size of quick()</text>
+<path d="M236 231h556.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-556.0z" fill="#3fae72"/><text x="806.0" y="246" font-size="16" font-weight="650" fill="#e8efeb">3.5</text>
+</svg>

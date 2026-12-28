@@ -1,18 +1,22 @@
-//! Scores an encoded image without leaving the Convex isolate.
+//! Looks at an encoded image without leaving the Convex isolate.
 //!
-//! The host calls `alloc`, copies the file in, calls `score`, and drops the instance.
-//! A positive result is an [`image::Error`]; zero means `result` holds the score.
+//! The host calls `alloc`, copies the file in, calls `score` or `shrink`, and drops the
+//! instance. A positive result is an [`image::Error`], and zero means there is an answer.
 
 mod color;
 mod image;
-mod model;
+
+#[cfg(not(feature = "shrink"))]
+mod nn;
+#[cfg(not(feature = "shrink"))]
+mod score;
+#[cfg(not(feature = "shrink"))]
 mod simd;
 
-use std::cell::Cell;
-
-thread_local! {
-    static RESULT: Cell<f32> = const { Cell::new(0.0) };
-}
+#[cfg_attr(feature = "shrink", path = "shrink.rs")]
+#[cfg_attr(feature = "quick", path = "swiftformer.rs")]
+#[cfg_attr(not(any(feature = "quick", feature = "shrink")), path = "vit.rs")]
+mod model;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc(len: usize) -> *mut u8 {
@@ -21,22 +25,8 @@ pub extern "C" fn alloc(len: usize) -> *mut u8 {
 
 /// # Safety
 /// `ptr` and `len` must come from one call to `alloc`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn score(ptr: *mut u8, len: usize) -> i32 {
+unsafe fn decode(ptr: *mut u8, len: usize) -> Result<image::Rgb, image::Error> {
     // SAFETY: guaranteed by the caller.
     let bytes = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(ptr, len)) };
-    let image = match image::decode(&bytes) {
-        Ok(image) => image,
-        Err(error) => return error as i32,
-    };
-    drop(bytes);
-    let worst = |image: &image::Rgb| image.views().map(|view| model::nsfw(&view)).fold(0.0, f32::max);
-    let on_white = worst(&image);
-    RESULT.set(image.on_black().map_or(on_white, |image| on_white.max(worst(&image))));
-    0
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn result() -> f32 {
-    RESULT.get()
+    image::decode(&bytes)
 }

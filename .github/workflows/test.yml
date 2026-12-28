@@ -64,14 +64,17 @@ jobs:
       - run: cargo fmt --check
         working-directory: engine
       - run: node scripts/build-engine.mjs
-      - run: cargo clippy --release --locked -- -D warnings
+      - run: |
+          cargo clippy --release --locked -- -D warnings
+          cargo clippy --release --locked --features quick -- -D warnings
+          cargo clippy --release --locked --features shrink -- -D warnings
         working-directory: engine
-      - name: The committed engine matches its source
+      - name: The committed engines match their source
         run: git diff --exit-code --stat
-      - name: Otherwise, offer the right one to commit
+      - name: Otherwise, offer the right ones to commit
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: engine
-          path: src/component/engine.wasm
+          name: engines
+          path: src/component/*.wasm
           if-no-files-found: ignore

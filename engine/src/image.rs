@@ -1,10 +1,10 @@
-//! Decodes untrusted JPEG, PNG and WebP bytes into the squares the model reads.
+//! Decodes untrusted JPEG, PNG and WebP bytes into what the models read.
 
 use crate::color::{is_ordinary_png, is_ordinary_profile};
 use crate::model::SIDE;
 use std::io::Cursor;
 
-/// Why an image was not scored. The numbers are the wire format `nsfw.ts` reads.
+/// Why an image was not scored. The numbers are the wire format `engine.ts` reads.
 #[derive(Clone, Copy, Debug)]
 pub enum Error {
     Unsupported = 1,
@@ -79,6 +79,10 @@ fn jpeg(bytes: &[u8]) -> Result<Rgb, Error> {
     let mut decoder = Decoder::new(Cursor::new(bytes));
     decoder.read_info()?;
     let info = decoder.info().ok_or(Error::Corrupt)?;
+    // The decoder does not shrink these, and gives the wrong size for them.
+    if info.coding_process == CodingProcess::Lossless {
+        return Err(Error::Unsupported);
+    }
     // A progressive file buffers every coefficient, whatever size we ask for.
     let limit = if info.coding_process == CodingProcess::DctProgressive { MAX_BUFFERED_PIXELS } else { MAX_PIXELS };
     guard(info.width.into(), info.height.into(), limit)?;
@@ -116,6 +120,9 @@ fn jpeg(bytes: &[u8]) -> Result<Rgb, Error> {
             .flat_map(|p| [0, 1, 2].map(|c| ((255 - p[c] as u16) * (255 - p[3] as u16) / 255) as u8))
             .collect(),
     };
+    if data.len() != width * height * 3 {
+        return Err(Error::Corrupt);
+    }
     Ok(Rgb { width, height, data, behind: Vec::new(), turns })
 }
 
@@ -228,15 +235,17 @@ impl Turn {
         Some(Self { transpose, flip_x, flip_y })
     }
 
-    fn apply(self, square: &[u8]) -> Vec<u8> {
+    /// Turns stored pixels of this size into upright ones.
+    fn apply(self, pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
         let Self { transpose, flip_x, flip_y } = self;
-        let mut out = Vec::with_capacity(square.len());
-        for y in 0..SIDE {
-            for x in 0..SIDE {
-                let x = if flip_x { SIDE - 1 - x } else { x };
-                let y = if flip_y { SIDE - 1 - y } else { y };
+        let (columns, rows) = if transpose { (height, width) } else { (width, height) };
+        let mut out = Vec::with_capacity(pixels.len());
+        for y in 0..rows {
+            for x in 0..columns {
+                let x = if flip_x { columns - 1 - x } else { x };
+                let y = if flip_y { rows - 1 - y } else { y };
                 let (x, y) = if transpose { (y, x) } else { (x, y) };
-                out.extend_from_slice(&square[(y * SIDE + x) * 3..][..3]);
+                out.extend_from_slice(&pixels[(y * width + x) * 3..][..3]);
             }
         }
         out
@@ -321,16 +330,16 @@ impl Shrink {
     }
 }
 
-/// Weights of the source pixels behind each of `SIDE` outputs, for an antialiased bicubic.
-fn filter(start: f32, length: f32, limit: usize) -> Vec<(usize, Vec<f32>)> {
-    let scale = length / SIDE as f32;
+/// Weights of the source pixels behind each of `count` outputs, for an antialiased bicubic.
+fn filter(start: f32, length: f32, limit: usize, count: usize) -> Vec<(usize, Vec<f32>)> {
+    let scale = length / count as f32;
     let stretch = scale.max(1.0);
     let cubic = |x: f32| match x.abs() {
         x if x < 1.0 => (1.5 * x - 2.5) * x * x + 1.0,
         x if x < 2.0 => ((-0.5 * x + 2.5) * x - 4.0) * x + 2.0,
         _ => 0.0,
     };
-    (0..SIDE)
+    (0..count)
         .map(|i| {
             let center = start + (i as f32 + 0.5) * scale;
             let first = (center - 2.0 * stretch).floor().max(0.0) as usize;
@@ -343,6 +352,7 @@ fn filter(start: f32, length: f32, limit: usize) -> Vec<(usize, Vec<f32>)> {
         .collect()
 }
 
+#[cfg(not(feature = "shrink"))]
 /// Spreads the tones of a faded or dark square over the full range. The model misses
 /// nudity in those that people still see. Returns nothing for an ordinary square.
 fn restore_contrast(square: &[u8]) -> Option<Vec<u8>> {
@@ -359,20 +369,22 @@ fn restore_contrast(square: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl Rgb {
-    /// The same image on a black page, if it has any transparency. A picture can hide on
-    /// one of the two, so both are scored.
-    pub fn on_black(mut self) -> Option<Self> {
-        if self.behind.is_empty() {
-            return None;
+    pub fn is_transparent(&self) -> bool {
+        !self.behind.is_empty()
+    }
+
+    /// The same image on a page of this gray instead of white.
+    pub fn on(mut self, gray: u8) -> Self {
+        for (pixel, &behind) in self.data.chunks_exact_mut(3).zip(&self.behind) {
+            let darker = (behind as u32 * (255 - gray as u32) / 255) as u8;
+            pixel.iter_mut().for_each(|value| *value = value.saturating_sub(darker));
         }
-        for (pixel, behind) in self.data.chunks_exact_mut(3).zip(&self.behind) {
-            pixel.iter_mut().for_each(|value| *value = value.saturating_sub(*behind));
-        }
-        Some(self)
+        self
     }
 
     /// Squares that together cover the whole image, so nothing hides outside a center crop.
     /// Faded and dark ones come twice, the second time with their contrast restored.
+    #[cfg(not(feature = "shrink"))]
     pub fn views(&self) -> impl Iterator<Item = Vec<u8>> {
         let (width, height) = (self.width as f32, self.height as f32);
         let aspect = width.max(height) / width.min(height);
@@ -380,21 +392,55 @@ impl Rgb {
         (0..count).flat_map(move |i| {
             let part = |length: f32| (length * i as f32 / count as f32, length / count as f32);
             let square = if width > height {
-                self.square(part(width), (0.0, height))
+                self.resize(part(width), (0.0, height), SIDE, SIDE)
             } else {
-                self.square((0.0, width), part(height))
+                self.resize((0.0, width), part(height), SIDE, SIDE)
             };
             let restored = restore_contrast(&square);
             let squares = [Some(square), restored].into_iter().flatten();
-            squares.flat_map(|square| self.turns.iter().map(move |turn| turn.apply(&square)))
+            squares.flat_map(|square| self.turns.iter().map(move |turn| turn.apply(&square, SIDE, SIDE)))
         })
     }
 
-    /// Stretches one region to `SIDE` × `SIDE`.
-    fn square(&self, (x, width): (f32, f32), (y, height): (f32, f32)) -> Vec<u8> {
-        let columns = filter(x, width, self.width);
-        let rows = filter(y, height, self.height);
-        let mut out = Vec::with_capacity(SIDE * SIDE * 3);
+    /// The whole image, upright, in a size that decision models take: 280 to 1568 on each
+    /// side. A very long one is squashed to fit. A transparent one comes twice, on white and
+    /// on black, because a drawing can hide on any single color.
+    #[cfg(feature = "shrink")]
+    pub fn copy(self) -> (usize, usize, Vec<u8>) {
+        if !self.is_transparent() {
+            return self.fit(1536.0);
+        }
+        // They go below each other, or side by side when the picture is tall.
+        let (width, height, on_white) = self.fit(768.0);
+        let (_, _, on_black) = self.on(0).fit(768.0);
+        if width >= height {
+            return (width, height * 2, [on_white, on_black].concat());
+        }
+        let rows = on_white.chunks_exact(width * 3).zip(on_black.chunks_exact(width * 3));
+        (width * 2, height, rows.flat_map(|(white, black)| [white, black].concat()).collect())
+    }
+
+    /// `room` is how long the shorter side may get.
+    #[cfg(feature = "shrink")]
+    fn fit(&self, room: f32) -> (usize, usize, Vec<u8>) {
+        const SHORTEST: f32 = 288.0;
+        const LONGEST: f32 = 1536.0;
+        let (width, height) = (self.width as f32, self.height as f32);
+        let (short, long) = (width.min(height), width.max(height));
+        let scale = (SIDE as f32 * 2.0 / long).min(room / short).min(1.0).max(SHORTEST / short);
+        let fit = |length: f32| (length * scale).round().clamp(SHORTEST, LONGEST) as usize;
+        let (to_width, to_height) = (fit(width), fit(height));
+        let pixels = self.resize((0.0, width), (0.0, height), to_width, to_height);
+        let turn = self.turns[0];
+        let pixels = turn.apply(&pixels, to_width, to_height);
+        if turn.transpose { (to_height, to_width, pixels) } else { (to_width, to_height, pixels) }
+    }
+
+    /// Stretches one region to another size.
+    fn resize(&self, (x, width): (f32, f32), (y, height): (f32, f32), to_width: usize, to_height: usize) -> Vec<u8> {
+        let columns = filter(x, width, self.width, to_width);
+        let rows = filter(y, height, self.height, to_height);
+        let mut out = Vec::with_capacity(to_width * to_height * 3);
         // Rows go first so only one shrunken row is ever held.
         let mut line = vec![0.0f32; self.width * 3];
         for (first, weights) in &rows {

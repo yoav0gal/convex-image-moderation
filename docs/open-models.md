@@ -1,8 +1,12 @@
 # Bring your own image model
 
-The built-in `nsfw()` looks for sexual content and nothing else. When you want a
-second opinion or another category, you can add an open model from Hugging Face.
-There are two ways, and neither sends photos to somebody else's service.
+The built-in models look for sexual content and gore. When you want a second
+opinion or another category, you can add an open model from Hugging Face. There
+are two ways, and neither sends photos to somebody else's service.
+
+If you only want to describe what to look for, a
+[decision model](decision-models.md) is quicker and needs no setup, but its host
+gets a copy of the photo.
 
 |                 | In Convex, with `openModel()`                       | On your own server                                |
 | --------------- | --------------------------------------------------- | ------------------------------------------------- |
@@ -160,6 +164,10 @@ which often leaves the license out. Some popular detectors forbid commercial
 use.
 
 ### Time and memory
+
+Most popular detectors are ViT-Base models with 86 million weights. The built-in
+ones have about 6 million, and that is nearly all of the difference in speed. If
+you find a smaller one that fits the list above, it will be quicker here too.
 
 Measured on a Convex cloud dev deployment with the Falconsai model and a 54 KB
 photo, a few minutes after deploying:

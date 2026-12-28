@@ -5,7 +5,8 @@ import {
   useQuery,
 } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useEffect, useState, type FormEvent } from "react";
+import { ConvexError } from "convex/values";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import portrait from "../../test-fixtures/astronaut.jpg";
@@ -49,7 +50,7 @@ export default function App() {
           <Queue />
         </section>
       </div>
-      <Rules />
+      <Playground />
     </main>
   );
 }
@@ -307,60 +308,146 @@ function Queue() {
   );
 }
 
-function Rules() {
-  const check = useAction(api.messages.check);
-  const [text, setText] = useState("Call me at 555 201 3345");
-  const [outcome, setOutcome] =
-    useState<FunctionReturnType<typeof api.messages.check>>();
-  const [problem, setProblem] = useState<string>();
+const MODELS = [
+  "typesafe/jev-1.14",
+  "cloudflare/clef-2",
+  "google/gemini-decision-2",
+  "microsoft/microsoft-decision-1.1",
+  "nsfw()",
+  "quick()",
+];
+
+function Preview({ photo }: { photo: Blob }) {
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(photo);
+    image.current!.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+  return <img ref={image} alt="The photo to check" />;
+}
+
+function Playground() {
+  const check = useAction(api.playground.check);
+  const [model, setModel] = useState(MODELS[0]);
+  const [rule, setRule] = useState("Somebody wears a spacesuit.");
+  const [photo, setPhoto] = useState<Blob>();
+  const [last, setLast] = useState<{
+    asked: { model: string; rule: string; photo?: Blob };
+    outcome?: FunctionReturnType<typeof api.playground.check>;
+    problem?: string;
+  }>();
   const [busy, setBusy] = useState(false);
+  // An answer belongs to what was asked, not to what is on the screen now.
+  const current =
+    last?.asked.model === model &&
+    last.asked.rule === rule &&
+    last.asked.photo === photo;
+  const { outcome, problem } = (current && last) || {};
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setProblem(undefined);
-    setOutcome(undefined);
+    setLast(undefined);
+    const asked = { model, rule, photo };
     try {
-      setOutcome(await check({ text }));
+      const image = await photo!.arrayBuffer();
+      setLast({ asked, outcome: await check({ model, rule, image }) });
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      const problem =
+        error instanceof ConvexError ? String(error.data) : String(error);
+      setLast({ asked, problem });
     } finally {
       setBusy(false);
     }
   }
 
+  const builtIn = model.endsWith("()");
   return (
-    <section className="rules" aria-labelledby="rules">
-      <h2 id="rules">Rules in plain words</h2>
+    <section className="playground" aria-labelledby="playground">
+      <h2 id="playground">Try a model</h2>
       <p>
-        This checks a message for contact details, scams and harassment. Each
-        rule is one sentence in <code>example/convex/moderation.ts</code>.
+        The first four are decision models. They answer a rule you write, and
+        get a small copy of the photo through the Convex AI Gateway. The last
+        two run inside this deployment.
       </p>
-      <form className="row" onSubmit={(event) => void submit(event)}>
-        <input
-          aria-label="Message to check"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <button className="primary" disabled={busy || !text.trim()}>
+      <form className="composer" onSubmit={(event) => void submit(event)}>
+        <label htmlFor="model">Model</label>
+        <select
+          id="model"
+          value={model}
+          onChange={(event) => setModel(event.target.value)}
+        >
+          {MODELS.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+        {!builtIn && (
+          <>
+            <label htmlFor="rule">Rule</label>
+            <input
+              id="rule"
+              value={rule}
+              onChange={(event) => setRule(event.target.value)}
+            />
+          </>
+        )}
+        <div className="row">
+          <button
+            type="button"
+            onClick={() =>
+              void fetch(portrait).then(async (r) => setPhoto(await r.blob()))
+            }
+          >
+            Portrait
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              void fetch(nude).then(async (r) => setPhoto(await r.blob()))
+            }
+          >
+            Nude painting
+          </button>
+          <label className="button">
+            Choose a photo
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) setPhoto(file);
+              }}
+            />
+          </label>
+        </div>
+        <button
+          className="primary"
+          disabled={busy || !photo || (!builtIn && !rule.trim())}
+        >
           {busy ? "Checking" : "Check"}
         </button>
       </form>
-      {problem && <p role="alert">{problem}</p>}
-      {outcome && (
-        <div className="card">
-          <p className={`verdict ${outcome.decision}`}>
-            <strong>{LABELS[outcome.decision]}</strong>
-          </p>
-          {outcome.error && (
-            <p>
-              The Convex AI Gateway did not answer. It needs a cloud deployment
-              on a paid plan.
+      <div className="card result">
+        {photo ? (
+          <Preview photo={photo} />
+        ) : (
+          <p className="hint">Pick a photo to see what the model says.</p>
+        )}
+        {problem && <p role="alert">{problem}</p>}
+        {outcome && (
+          <>
+            <p className={`verdict ${outcome.decision}`}>
+              <strong>{LABELS[outcome.decision]}</strong>{" "}
+              {outcome.error
+                ? `could not be checked: ${outcome.error.replace("_", " ")}`
+                : `in ${outcome.ms} ms`}
             </p>
-          )}
-          <Scores moderation={outcome} />
-        </div>
-      )}
+            <Scores moderation={outcome} />
+          </>
+        )}
+      </div>
     </section>
   );
 }

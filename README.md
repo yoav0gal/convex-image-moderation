@@ -1,32 +1,40 @@
 # Convex Moderation
 
-[![npm](https://img.shields.io/npm/v/convex-moderation)](https://www.npmjs.com/package/convex-moderation)
 [![Test](https://github.com/yoav0gal/convex-moderation/actions/workflows/test.yml/badge.svg)](https://github.com/yoav0gal/convex-moderation/actions/workflows/test.yml)
 
-**Check the photos your users upload, without sending them to anybody.** This
-[Convex component](https://convex.dev/components) runs an open image model
-inside your own Convex deployment. No API key, no third party, no server to run.
+<p>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/contact-sheet-still.webp">
+    <img alt="A contact sheet of twelve photos that are checked one by one. Ten space photos get a green circle and scores of 0.12 or less. One blurred painting gets a yellow question mark at 0.84, and another a red cross at 0.93." src="docs/contact-sheet.webp">
+  </picture>
+</p>
+
+**Check the photos your users upload, inside your own Convex deployment.** This
+[Convex component](https://convex.dev/components) comes with two small image
+models that run there. No API key, no third party, no server to run. When you
+want more, you can plug in any other model.
 
 ```ts
 const { decision } = await moderation.check(ctx, "avatar", { image });
 // "allow", "review" or "block"
 ```
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.png">
-  <img alt="The demo app. A portrait is allowed and shows in the feed. A nude painting waits in the moderators' queue with a score of 0.84." src="docs/demo-light.png">
-</picture>
+The marks above are real answers from `nsfw()`, with its scores on the film
+edge. A circle is allowed, a question mark waits for a person, and a cross is
+blocked.
 
-- **Fast and private.** The built-in model finds nudity and sexual content in
-  about 0.4 seconds, in a normal Convex action.
-- **Open to other models.** Add an open model from Hugging Face, and run it in
-  Convex too or on a server of your own.
+- **Fast and private.** The quickest built-in model answers in about a third of
+  a second, network included. The photo never leaves your deployment.
+- **Open to any model.** Write a rule in plain words and pick a
+  [decision model](#rules-in-plain-words) by name, run a
+  [model from Hugging Face](#a-model-from-hugging-face), or call
+  [anything else](#anything-else) from an action.
 - **The rest of the job.** Background checks with retries, user reports, a
   review queue, moderator decisions, and a callback when anything changes.
 - **Closed by default.** A photo that cannot be checked, because it is broken,
   too big or animated, goes to review instead of passing.
 
-It checks [text](#text) as well.
+It checks text as well.
 
 ## Quickstart
 
@@ -61,7 +69,164 @@ export const moderation = new Moderation(components.moderation, {
 });
 ```
 
-Now check a photo while somebody waits, or in the background.
+Then check a photo [while somebody waits](#check-now) or
+[in the background](#check-in-the-background).
+
+## Pick a model
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
+    <img alt="Median time for one photo: quick() 0.34 seconds, rules() with a decision model 0.38, nsfw() 0.55 and openModel() 3.5. About 0.15 seconds of each is the network." src="docs/speed-light.svg">
+  </picture>
+</p>
+
+| Model         | Finds                                                    | Photos go to                    | Needs               |
+| ------------- | -------------------------------------------------------- | ------------------------------- | ------------------- |
+| `quick()`     | explicit content and gore                                | nobody                          | nothing             |
+| `nsfw()`      | nudity and sexual content, and it is stricter            | nobody                          | nothing             |
+| `rules()`     | whatever you describe, in photos and text                | the host of the model you pick  | a paid Convex plan  |
+| `openModel()` | what the Hugging Face model you pick was made for        | nobody                          | two npm packages    |
+| `openai()`    | sexual content, violence and self-harm, and more in text | OpenAI, free                    | an OpenAI key       |
+| `custom()`    | up to you                                                | wherever your action sends them | an action you write |
+
+"Nobody" means that photos stay in your Convex deployment.
+
+A policy can list several. They run in order and stop at the first `block`, so
+put the built-in ones first. Each gets only the text or image it reads, and what
+an earlier one blocks never reaches a later one.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/where-dark.svg">
+    <img alt="Photos go from your app into your Convex deployment, where nsfw(), quick() and openModel() score them. Hugging Face sends a model file and never gets a photo. Decision models, OpenAI and your own server get photos only if you add them." src="docs/where-light.svg">
+  </picture>
+</p>
+
+### `quick()` or `nsfw()`
+
+`quick()` is a model made for phones. It looks at 224 by 224 pixels where
+`nsfw()` looks at 384 by 384, so it has about a third of the pixels to go
+through. It also knows gore, which `nsfw()` does not.
+
+They disagree about art. Of 200 paintings of nudes, `nsfw()` flagged 21% and
+`quick()` 2%. On 600 everyday photos both flagged about 1%. So take `quick()`
+when a nude painting is fine and you want speed, `nsfw()` when you want to be
+stricter, and `[quick(), nsfw()]` for both. [How they work](#how-it-works) has
+what their authors measured.
+
+### Rules in plain words
+
+Decision models answer a yes-or-no question with a probability. You write the
+sentence, and any of them on the
+[Convex AI Gateway](https://docs.convex.dev/ai-gateway) can judge it:
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/playground-dark.webp">
+    <img alt="The demo's playground. A photo of an astronaut next to a flag is blocked by the rule 'Shows a flag', allowed by 'Shows a weapon', and allowed by quick()." src="docs/playground-light.webp">
+  </picture>
+</p>
+
+```ts
+listing: {
+  models: [
+    quick(),
+    rules(
+      {
+        weapon: "Shows or offers a gun, a knife or ammunition.",
+        contactInfo: "Shows a phone number, email address or social media handle.",
+      },
+      { model: "typesafe/jev-1.14", reads: ["text", "image"] },
+    ),
+  ],
+},
+```
+
+To try another model, change its name. We ran 24 of them on photos, from Google,
+Microsoft, Cloudflare and others, and most answered within 0.4 seconds.
+[Decision models](docs/decision-models.md) has the results, the prices, and how
+to use one that Convex does not host.
+
+`rules()` reads only text unless you add `reads`. The model's host gets a small
+JPEG copy instead of the photo, without the place and time it was taken. A
+transparent one is shown twice, on white and on black. The gateway is asked to
+use only hosts that keep nothing and train on nothing. With the default model a
+thousand photos cost from about $0.04, and a thousand short messages about
+$0.015.
+
+### A model from Hugging Face
+
+Pick an image classifier and pin its commit:
+
+```ts
+// convex/detector.ts
+"use node";
+import { customModelArgs, customModelReturns } from "convex-moderation";
+import { openModel } from "convex-moderation/onnx";
+import { internalAction } from "./_generated/server";
+
+const detect = openModel({
+  repo: "onnx-community/nsfw_image_detection-ONNX",
+  revision: "1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5",
+});
+
+export const score = internalAction({
+  args: customModelArgs,
+  returns: customModelReturns,
+  handler: async (_ctx, { image }) => await detect(image),
+});
+```
+
+```ts
+photo: {
+  models: [
+    nsfw(),
+    custom(internal.detector.score, {
+      reads: ["image"],
+      review: { nsfw: 0.5 },
+    }),
+  ],
+},
+```
+
+It runs in a Convex Node.js action, so it needs
+`npm install onnxruntime-web sharp` and a few lines in `convex.json`. Not every
+model works. This one is 14 times the size of `quick()`, and it takes about 3.5
+seconds with 2 GB of memory, or 8 on a new machine, so you want it in the
+background. [Bring your own image model](docs/open-models.md) has the setup, the
+exact formats, the models we tested, their licenses, and how to use a server of
+your own for the rest.
+
+### Anything else
+
+A `custom()` model is an action that takes `customModelArgs` and returns a score
+for every category you set a limit on, or null for content it cannot read. It
+can call any API, a server of yours, or no model at all:
+
+```ts
+export const score = internalAction({
+  args: customModelArgs,
+  returns: customModelReturns,
+  handler: async (_ctx, { text = "" }) => ({
+    shouting: /[A-Z]{8}/.test(text) ? 1 : 0,
+  }),
+});
+```
+
+It gets the original photo. Add `shrink: true` to get the small copy without
+metadata instead, which is faster to send on.
+
+`openai()` always gets the small copy, and needs its key passed to the
+component:
+
+```ts
+const app = defineApp({ env: { OPENAI_API_KEY: v.optional(v.string()) } });
+app.use(moderation, { env: { OPENAI_API_KEY: app.env.OPENAI_API_KEY } });
+```
+
+It gets every photo that the models before it did not block, unless you write
+`openai({ reads: ["text"] })`.
 
 ## Check now
 
@@ -88,15 +253,8 @@ export const setAvatar = action({
 
 `image` can be a storage ID, a `Blob` or an `ArrayBuffer`.
 
-**Make it feel instant.** Run the check when the person picks a photo, while
-they are still looking at the preview. It is usually done before they press
-Save.
-
-**Warm it up.** After a quiet half hour the first check takes about a second.
-Checking an empty image, `{ image: new ArrayBuffer(0) }`, when the photo picker
-opens loads the model early. It took 0.2 seconds off that second in our test. Do
-this with a policy that has only `nsfw()`, because other models would be asked
-too.
+Run the check when the person picks a photo, not when they press Save, and it
+[feels instant](#speed-and-cost).
 
 ## Check in the background
 
@@ -179,71 +337,6 @@ that, so an old decision never arrives late.
 That replaces the content and its decision, even a moderator's, and a late
 result for the old one is ignored. To make a block final, refuse the edit.
 
-## What runs where
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/where-dark.svg">
-  <img alt="Photos go from your app into your Convex deployment, where nsfw() and openModel() score them. Hugging Face sends the model file and never gets a photo. Your own server or OpenAI get photos only if you add them." src="docs/where-light.svg">
-</picture>
-
-A policy lists its models. They run in order and stop at the first `block`, so
-put `nsfw()` first. Each model gets only the text or image it reads.
-
-| Model         | Reads        | Photos go to                                                       | Time per photo        | Needs               |
-| ------------- | ------------ | ------------------------------------------------------------------ | --------------------- | ------------------- |
-| `nsfw()`      | images       | nobody                                                             | about 0.4 s           | nothing             |
-| `openModel()` | images       | nobody                                                             | about 3.5 s with 2 GB | two npm packages    |
-| `custom()`    | text, images | wherever your action sends them                                    | up to you             | an action you write |
-| `openai()`    | text, images | [OpenAI](https://platform.openai.com/docs/guides/moderation), free | not measured          | an OpenAI key       |
-| `rules()`     | text         | does not read photos                                               |                       | a paid Convex plan  |
-
-"Nobody" means that photos stay in your Convex deployment. `openai()` sends
-OpenAI every photo that the models before it did not block, unless you write
-`openai({ reads: ["text"] })`.
-
-## Add an open model
-
-Pick an image classifier from Hugging Face and pin its commit:
-
-```ts
-// convex/detector.ts
-"use node";
-import { customModelArgs, customModelReturns } from "convex-moderation";
-import { openModel } from "convex-moderation/onnx";
-import { internalAction } from "./_generated/server";
-
-const detect = openModel({
-  repo: "onnx-community/nsfw_image_detection-ONNX",
-  revision: "1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5",
-});
-
-export const score = internalAction({
-  args: customModelArgs,
-  returns: customModelReturns,
-  handler: async (_ctx, { image }) => await detect(image),
-});
-```
-
-```ts
-photo: {
-  models: [
-    nsfw(),
-    custom(internal.detector.score, {
-      reads: ["image"],
-      review: { nsfw: 0.5 },
-    }),
-  ],
-},
-```
-
-It runs in a Convex Node.js action, so it needs
-`npm install onnxruntime-web sharp` and a few lines in `convex.json`. Not every
-model works. With 2 GB of memory a check takes about 3.5 seconds, or 8 on a new
-machine, and with less it takes longer, so you want it in the background.
-[Bring your own image model](docs/open-models.md) has the setup, the exact
-formats, the models we tested, their licenses, and how to use a server of your
-own for the rest.
-
 ## Limits
 
 Every model gives scores from 0 to 1. A score at or above `review` asks a
@@ -254,7 +347,9 @@ photo: { models: [nsfw({ review: 0.4, block: 0.8 })] },
 ```
 
 The defaults are 0.5 and 0.85 for `nsfw()`, and 0.5 and 0.9 for `rules()`.
-Without limits, `openai()` blocks what OpenAI flags. With
+`quick()` takes limits by category, `quick({ review: { gore: 0.2 } })`. They
+start at 0.5 and 0.85 for `explicit`, and at 0.3 and 0.85 for `gore`. Without
+limits, `openai()` blocks what OpenAI flags. With
 `openai({ block: { violence: 0.7 } })`, only the categories you name count. For
 images OpenAI covers sexual content, violence and self-harm, and the other
 categories read text only.
@@ -291,66 +386,34 @@ policy to ask for more. You can also report content that was never submitted.
 After a moderator allows something, only new people can report it back into the
 queue.
 
-## Text
-
-`rules()` checks messages against sentences you write, through the
-[Convex AI Gateway](https://docs.convex.dev/ai-gateway):
-
-```ts
-message: {
-  models: [
-    rules({
-      contactInfo: "Shares a phone number, email address or social media handle.",
-      scam: "Tries to get someone to pay or invest outside this app.",
-    }),
-  ],
-},
-```
-
-The text leaves your deployment for the gateway, which is asked not to keep it
-or train on it. It costs about $0.015 per thousand short messages with the
-default model.
-
-A `custom()` model can read text too. It is an action that takes
-`customModelArgs` and returns a score for every category you set a limit on, or
-null for content it cannot read:
-
-```ts
-export const score = internalAction({
-  args: customModelArgs,
-  returns: customModelReturns,
-  handler: async (_ctx, { text = "" }) => ({
-    shouting: /[A-Z]{8}/.test(text) ? 1 : 0,
-  }),
-});
-```
-
-`openai()` needs its key passed to the component:
-
-```ts
-const app = defineApp({ env: { OPENAI_API_KEY: v.optional(v.string()) } });
-app.use(moderation, { env: { OPENAI_API_KEY: app.env.OPENAI_API_KEY } });
-```
-
 ## Speed and cost
 
-The built-in model, measured on a Convex cloud dev deployment with a 54 KB
-photo, using `npm run bench`:
+Measured from a laptop with a 54 KB photo and a Convex cloud dev deployment,
+using `npm run bench`:
 
-|                                 | Median | 95th percentile |
-| ------------------------------- | ------ | --------------- |
-| An empty query, for the network | 150 ms | 189 ms          |
-| A photo check                   | 522 ms | 728 ms          |
-| 16 photo checks at once, each   | 608 ms | 897 ms          |
+|                                 | Median | 95th percentile | 16 at once, each |
+| ------------------------------- | ------ | --------------- | ---------------- |
+| An empty query, for the network | 153 ms | 449 ms          |                  |
+| `quick()`                       | 341 ms | 389 ms          | 470 ms           |
+| `rules()` with `jev-1.14`       | 383 ms | 528 ms          | 507 ms           |
+| `nsfw()`                        | 554 ms | 998 ms          | 900 ms           |
 
-A 10 MB photo takes about 2 seconds, and the first check after half an hour
-without any about one.
+Three things keep a check quick:
+
+- **Start early.** Run it when the person picks a photo, while they still look
+  at the preview. It is usually done before they press Save.
+- **Shrink the photo in your app.** Most of the time for a big one goes into
+  uploading and decoding it. With 10 MB, `nsfw()` takes about 2 seconds.
+- **Warm up.** After a quiet half hour the first check takes up to a second.
+  Checking an empty image, `{ image: new ArrayBuffer(0) }`, when the photo
+  picker opens loads a built-in model early. Use a policy without other models
+  for that, because they would be asked too.
 
 What a check uses on Convex:
 
-- **Function calls:** three for `check` with a photo, counting your own action.
-  The free plan's million calls a month cover about 300,000 of them. `submit`
-  uses a few more.
+- **Function calls:** three for `check` with a photo and a built-in model,
+  counting your own action, and one more for a small copy. The free plan's
+  million calls a month cover about 300,000 of them. `submit` uses a few more.
 - **File egress:** none when you check bytes before storing them. Reading a
   stored photo counts, so the free gigabyte covers about 3,300 photos of 300 KB.
 
@@ -358,49 +421,62 @@ What a check uses on Convex:
 
 Read this before you rely on it.
 
-- `nsfw()` looks for sexual content and nothing else. It does not see violence,
-  hate symbols, drugs or text inside a picture. `openai()` adds violence and
-  self-harm for images. For the rest, bring your own model.
+- The built-in models look for sexual content and gore, and nothing else. They
+  do not see weapons, hate symbols, drugs or text inside a picture. Write
+  [a rule](#rules-in-plain-words) for those.
+- `quick()` misses gore more often than nudity. Its author reports that it finds
+  75% of it, and calls their gore examples too few.
 - **It is not a child safety tool.** It cannot tell anyone's age and does not
   match known abuse material. If you host photos from the public, learn what the
   law requires of you and use a service made for it, such as PhotoDNA or Thorn.
-- It makes mistakes. Classical nudes score high, bare skin in sport can land in
-  review, and explicit drawings can score low. Smooth abstract art, gradients
-  and flat skin tones can score high. Where people upload graphics,
+- `nsfw()` makes mistakes. Classical nudes score high, bare skin in sport can
+  land in review, and explicit drawings can score low. Smooth abstract art,
+  gradients and flat skin tones can score high. Where people upload graphics,
   `nsfw({ block: 1 })` leaves nearly all of those to a person. It looks at the
   picture as a whole, so nudity that fills only a small part of it can pass.
   Somebody determined can craft an image that fools it. Keep reports open and
   look at the queue.
 - It reads JPEG, PNG and WebP up to 10 MB. JPEG and PNG can have 50 million
   pixels. WebP, progressive JPEG and interlaced PNG can have up to 8 million, or
-  fewer with transparency or full color detail. GIF, HEIC and AVIF go to review,
-  and so do animations, shapes longer than about 7:1, and photos with an unusual
-  color profile, such as most CMYK files.
-- `rules()` uses an alpha API of the Convex AI Gateway, which may change.
+  fewer with transparency or full color detail. GIF, HEIC, AVIF and lossless
+  JPEG go to review, and so do animations, shapes longer than about 7:1, and
+  photos with an unusual color profile, such as most CMYK files.
+- `rules()` uses an alpha API of the Convex AI Gateway, which may change. A
+  decision model can be talked into an answer by text inside a photo or a
+  message, so do not let it be the only check that matters.
 
 ## How it works
 
-The image model is
+`nsfw()` is
 [Marqo/nsfw-image-detection-384](https://huggingface.co/Marqo/nsfw-image-detection-384),
-a small vision transformer with 5.6 million weights. Its authors report 98.6%
-accuracy on their own test set. We have tried it on paintings and everyday
-photos, not on a set of explicit ones. [`engine/`](engine) holds a Rust program
-written for this one model. It decodes the photo, applies its rotation, shrinks
-it as it goes so a 48 megapixel JPEG needs about 14 MB on top of the file, and
-runs the network with 7-bit weights and SIMD. Long photos are cut into as many
-as four parts and the highest score counts, so nothing hides at the edges.
-Images with transparency are scored on white and on black, and faded or dark
-ones a second time with their contrast restored.
+a small vision transformer with 5.6 million weights. `quick()` is
+[OwenElliott/image-safety-classifier-s](https://huggingface.co/OwenElliott/image-safety-classifier-s),
+a [SwiftFormer](https://github.com/Amshaker/SwiftFormer) with 6.1 million.
 
-The whole engine with its weights is one 6.6 MB WebAssembly file. It runs in the
-default Convex runtime, in an action of its own with 64 MB of memory. Each photo
-gets a fresh instance that is thrown away afterwards.
+On the test set of `quick()`'s author, it finds 98.3% of explicit pictures and
+`nsfw()` 96.4%, while 98.1% and 98.7% of the safe ones pass. We have tried both
+on paintings and everyday photos, not on explicit ones.
+
+[`engine/`](engine) holds a Rust program written for these two models. It
+decodes the photo, applies its rotation, shrinks it as it goes so a 48 megapixel
+JPEG needs about 14 MB on top of the file, and runs the network with 7-bit
+weights and SIMD. On a laptop that takes 28 ms for `quick()` and 113 ms for
+`nsfw()`. Long photos are cut into as many as four parts and the highest score
+counts, so nothing hides at the edges. Images with transparency are scored on
+white and on black, and faded or dark ones a second time with their contrast
+restored.
+
+Each engine with its weights is one WebAssembly file of about 6.5 MB. It runs in
+the default Convex runtime, in an action of its own with 64 MB of memory. Each
+photo gets a fresh instance that is thrown away afterwards. A third, half a
+megabyte and without a model, makes the small copies.
 
 Apart from that second look at faded pictures, scores stay close to the original
-model in full precision. On our 43 photos and paintings they moved by 0.006 on
-average and by 0.095 at most, and they are the same on every machine. In a clone
-of this repository, try your own pictures with `npm run score -- photo.jpg`, or
-compare them with the original through `uv run engine/compare.py photo.jpg`.
+models in full precision, by about 0.006 on average for both. The most we saw
+was 0.095 for `nsfw()` on 43 pictures and 0.13 for `quick()` on 300. They are
+the same on every machine. In a clone of this repository, try your own pictures
+with `npm run score -- photo.jpg`, or compare them with the original through
+`uv run engine/compare.py photo.jpg`. Both take `--quick`.
 
 Background checks run on the
 [Workpool component](https://www.convex.dev/components/workpool). The component
@@ -417,9 +493,14 @@ const t = convexTest({ schema, modules });
 register(t, "moderation", { nsfw: 0.9 }); // every photo scores 0.9
 ```
 
-`nsfw` can also be a function of the image bytes. Stored files have no real URL
-in `convex-test`, so before a test submits one, add
+`explicit` and `gore` do the same for `quick()`. Each can also be a function of
+the image bytes. Stored files have no real URL in `convex-test`, so before a
+test submits one, add
 `vi.stubGlobal("fetch", async () => new Response("photo"))`.
+
+In tests, `rules()`, `openai()` and `custom()` with `shrink` get a one-pixel
+JPEG instead of a small copy. A `custom()` model without `shrink` gets the photo
+you pass, so do not let it call a real API there.
 
 ## Try the demo
 
@@ -431,14 +512,24 @@ npm run dev
 ```
 
 Then open http://localhost:5173 and post a photo. It runs on your machine and
-needs no Convex account, except for the box that tries out `rules()`. The
-backend is in [`example/convex`](example/convex), and an app with an open model
-is in [`examples/open-model`](examples/open-model).
+needs no Convex account. Decision models do, and they are off until you run
+`npx convex env set DECISION_MODELS on`. The backend is in
+[`example/convex`](example/convex), and an app with an open model is in
+[`examples/open-model`](examples/open-model).
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.png">
+    <img alt="The demo app. A portrait is allowed and shows in the feed. A nude painting waits in the moderators' queue with a score of 0.84." src="docs/demo-light.png">
+  </picture>
+</p>
 
 ## Contributing
 
 Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
 explains how to run the tests and rebuild the engine.
 
-Licensed under [Apache 2.0](LICENSE). The image model is by Marqo, under the
-same license. See [NOTICE](NOTICE).
+Licensed under [Apache 2.0](LICENSE). The model behind `nsfw()` is by Marqo,
+under the same license, and the one behind `quick()` is by Owen Elliott, under
+the MIT license. See [NOTICE](NOTICE). The space photos are by NASA, and the
+paintings by Velázquez and Modigliani.

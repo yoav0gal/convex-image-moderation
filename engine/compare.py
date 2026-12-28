@@ -4,7 +4,7 @@
 # ///
 """Compare the engine with the original model in full precision, on your own images.
 
-    uv run engine/compare.py photos/*.jpg
+    uv run engine/compare.py [--quick] photos/*.jpg
 
 Images longer than 1.8:1 are left out, because the engine looks at those in parts.
 Faded and dark images can score higher here, because the engine also tries them with more contrast.
@@ -18,7 +18,10 @@ import timm
 import torch
 from PIL import Image, ImageOps
 
-model = timm.create_model("hf_hub:Marqo/nsfw-image-detection-384", pretrained=True).eval()
+quick = "--quick" in sys.argv
+# Both engines print sexual content first. It has another place in each model's own output.
+name, label = ("OwenElliott/image-safety-classifier-s", 1) if quick else ("Marqo/nsfw-image-detection-384", 0)
+model = timm.create_model(f"hf_hub:{name}", pretrained=True).eval()
 config = timm.data.resolve_model_data_config(model) | {"crop_pct": 1.0, "crop_mode": "squash"}
 transform = timm.data.create_transform(**config, is_training=False)
 score = Path(__file__).parent.parent / "scripts/score.mjs"
@@ -26,14 +29,14 @@ output = subprocess.run(["node", score, *sys.argv[1:]], capture_output=True, tex
 
 rows = []
 for line in output.splitlines():
-    ours, path = line.split("\t")
+    ours, *_, path = line.split("\t")
     if ours[0] not in "01":
         continue
     image = ImageOps.exif_transpose(Image.open(path))
     if max(image.size) > 1.8 * min(image.size) or image.has_transparency_data:
         continue
     with torch.no_grad():
-        original = model(transform(image.convert("RGB"))[None]).softmax(-1)[0, 0].item()
+        original = model(transform(image.convert("RGB"))[None]).softmax(-1)[0, label].item()
     rows.append((abs(original - float(ours)), original, float(ours), path))
 
 for difference, original, ours, path in sorted(rows, reverse=True):

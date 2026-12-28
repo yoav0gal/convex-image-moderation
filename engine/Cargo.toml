@@ -8,8 +8,15 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+# Builds the small model instead of the thorough one.
+quick = []
+# Builds no model, only the part that makes a small copy of a photo.
+shrink = ["dep:jpeg-encoder"]
+
 [dependencies]
 image-webp = "0.2"
+jpeg-encoder = { version = "0.7", optional = true }
 jpeg-decoder = { version = "0.3", default-features = false }
 png = "0.18"
 

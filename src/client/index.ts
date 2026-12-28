@@ -64,8 +64,8 @@ export type CategoryLimits = {
 type ModelSpec = { reads: Kind[]; resolve: () => Promise<Model> };
 
 /**
- * Scores sexual content in images with a model that runs inside your own
- * deployment. Nothing is sent anywhere, and there is nothing to set up.
+ * Scores nudity and sexual content in images with a model that runs inside your
+ * own deployment. Nothing is sent anywhere, and there is nothing to set up.
  */
 export function nsfw({ review = 0.5, block = 0.85 }: Limits = {}): ModelSpec {
   const limits = checked({ review: { nsfw: review }, block: { nsfw: block } });
@@ -75,9 +75,34 @@ export function nsfw({ review = 0.5, block = 0.85 }: Limits = {}): ModelSpec {
   }));
 }
 
+/** Limits for the two categories of `quick()`. */
+export type QuickLimits = {
+  review?: { explicit?: number; gore?: number };
+  block?: { explicit?: number; gore?: number };
+};
+
 /**
- * Checks text against rules you write as plain sentences. Runs on the Convex AI
- * Gateway, which is asked not to keep the text. It needs a paid Convex plan but no key.
+ * Scores images for `explicit` content and `gore`, with a small model that also runs
+ * inside your own deployment. The model takes a quarter of the time of `nsfw()`, and
+ * lets most artistic nudity pass.
+ */
+export function quick({ review, block }: QuickLimits = {}): ModelSpec {
+  for (const name of Object.keys({ ...review, ...block })) {
+    if (name !== "explicit" && name !== "gore")
+      throw new Error(`quick() scores "explicit" and "gore", not "${name}"`);
+  }
+  const limits = checked({
+    review: { explicit: 0.5, gore: 0.3, ...review },
+    block: { explicit: 0.85, gore: 0.85, ...block },
+  });
+  return spec(["image"], async () => ({ type: "quick", ...limits }));
+}
+
+/**
+ * Checks text, photos or both against rules you write as plain sentences. `model` is
+ * any decision model on the Convex AI Gateway, which is asked to use only providers
+ * that keep nothing. Photos go there as small copies without metadata. It needs a
+ * paid Convex plan but no key.
  */
 export function rules(
   rules: Record<string, string>,
@@ -85,15 +110,17 @@ export function rules(
     review = 0.5,
     block = 0.9,
     model = "typesafe/jev-1.14",
-  }: Limits & { model?: string } = {},
+    reads = ["text"],
+  }: Limits & { model?: string; reads?: Kind[] } = {},
 ): ModelSpec {
   const each = (limit: number) =>
     Object.fromEntries(Object.keys(rules).map((name) => [name, limit]));
   const limits = checked({ review: each(review), block: each(block) });
-  return spec(["text"], async () => ({
+  return spec(reads, async () => ({
     type: "rules",
     model,
     rules,
+    reads,
     ...limits,
   }));
 }
@@ -119,17 +146,23 @@ export function openai({
 /**
  * Scores content with an action of your own that returns `{ category: 0..1 }`,
  * or null for a file it cannot read, which goes to review. `reads` says what it
- * looks at, so content it ignores cannot pass unchecked.
+ * looks at, so content it ignores cannot pass unchecked. With `shrink` it gets a
+ * JPEG of about 1024 pixels without metadata instead of the original file.
  */
 export function custom(
   action: CustomModel,
-  { reads, ...limits }: CategoryLimits & { reads: Kind[] },
+  {
+    reads,
+    shrink,
+    ...limits
+  }: CategoryLimits & { reads: Kind[]; shrink?: boolean },
 ): ModelSpec {
   checked(limits);
   return spec(reads, async () => ({
     type: "custom",
     handle: await createFunctionHandle(action),
     reads,
+    shrink,
     ...limits,
   }));
 }

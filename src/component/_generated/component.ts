@@ -37,7 +37,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               }
             | {
                 block?: Record<string, number>;
+                review?: Record<string, number>;
+                type: "quick";
+              }
+            | {
+                block?: Record<string, number>;
                 model: string;
+                reads: Array<"text" | "image">;
                 review?: Record<string, number>;
                 rules: Record<string, string>;
                 type: "rules";
@@ -54,6 +60,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                 handle: string;
                 reads: Array<"text" | "image">;
                 review?: Record<string, number>;
+                shrink?: boolean;
                 type: "custom";
               }
           >;
@@ -189,7 +196,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               }
             | {
                 block?: Record<string, number>;
+                review?: Record<string, number>;
+                type: "quick";
+              }
+            | {
+                block?: Record<string, number>;
                 model: string;
+                reads: Array<"text" | "image">;
                 review?: Record<string, number>;
                 rules: Record<string, string>;
                 type: "rules";
@@ -206,6 +219,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                 handle: string;
                 reads: Array<"text" | "image">;
                 review?: Record<string, number>;
+                shrink?: boolean;
                 type: "custom";
               }
           >;

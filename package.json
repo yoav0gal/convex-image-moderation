@@ -1,6 +1,6 @@
 {
   "name": "convex-moderation",
-  "description": "Image moderation for Convex. Checks photos inside your own deployment with open models, with no API key and no third party.",
+  "description": "Image moderation for Convex. Checks photos inside your own deployment with small built-in models, and plugs into any other model.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/yoav0gal/convex-moderation.git"
@@ -23,6 +23,7 @@
     "trust-and-safety",
     "hugging-face",
     "onnx",
+    "decision-models",
     "webassembly",
     "privacy"
   ],
@@ -33,7 +34,7 @@
     "dev:frontend": "vite example",
     "dev:build": "chokidar 'tsconfig*.json' 'src/**/*.ts' 'src/**/*.wasm' -i '**/*.test.ts' -c 'npm run build:codegen' --initial",
     "predev": "convex init && npm run build:codegen",
-    "build": "tsc --project ./tsconfig.build.json && node -e \"fs.copyFileSync('src/component/engine.wasm','dist/component/engine.wasm')\"",
+    "build": "tsc --project ./tsconfig.build.json && node -e \"for (const f of ['engine','quick','shrink']) fs.copyFileSync('src/component/'+f+'.wasm','dist/component/'+f+'.wasm')\"",
     "build:codegen": "convex codegen --component-dir ./src/component && npm run build",
     "build:clean": "rm -rf dist *.tsbuildinfo && npm run build:codegen",
     "build:engine": "node scripts/build-engine.mjs",
@@ -54,7 +55,7 @@
     "dist",
     "src",
     "!src/**/*.test.ts",
-    "!src/component/engine.wasm",
+    "!src/component/*.wasm",
     "NOTICE"
   ],
   "exports": {
