@@ -1,5 +1,7 @@
 # Convex Image Moderation
 
+[![npm version](https://img.shields.io/npm/v/convex-image-moderation)](https://www.npmjs.com/package/convex-image-moderation)
+
 <!-- START: Include on https://convex.dev/components -->
 
 <p>
@@ -33,6 +35,9 @@ const { decision } = await moderation.check(ctx, "avatar", { image });
 
 The film above shows real answers from `nsfw()`. A circle is allowed, a question
 mark waits for a person, and a cross is blocked.
+
+**[Try it with your own photo](https://fortunate-turtle-145.convex.site)**,
+right in the browser.
 
 ## Quickstart
 
@@ -463,6 +468,12 @@ In tests, models that get a small copy get a one-pixel JPEG instead. A
 call a real API there.
 
 ## Try the demo
+
+The [online demo](https://fortunate-turtle-145.convex.site) checks one photo
+with the two built-in models and stores nothing. Its code is in
+[`examples/live-demo`](examples/live-demo).
+
+The full example adds posts, reports and a review queue:
 
 ```sh
 git clone https://github.com/yoav0gal/convex-image-moderation

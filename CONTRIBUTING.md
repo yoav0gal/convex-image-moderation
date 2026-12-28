@@ -63,21 +63,6 @@ binaries came from. A build on macOS gives the same scores but orders its bytes
 differently. If yours does not match, commit the `engines` artifact from the
 failed run.
 
-## The first release
-
-npm can only trust a workflow for a package that exists. So publish the first
-version by hand, from a new clone. Make the repository public before that,
-because npm loads the pictures in the README from it:
-
-```sh
-npm ci && npm run check && npm run test:e2e
-npm publish --access public
-npx npm@latest trust github convex-image-moderation --allow-publish \
-  --repo yoav0gal/convex-image-moderation --file release.yml --env npm
-```
-
-Then add an environment called `npm` in the repository's settings.
-
 ## Releasing
 
 1. Describe the changes in `CHANGELOG.md`.
