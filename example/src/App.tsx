@@ -100,7 +100,7 @@ function Composer() {
         id="text"
         rows={2}
         value={text}
-        placeholder="Try an email address, or the word jerk"
+        placeholder="Try adding an email address"
         onChange={(event) => setText(event.target.value)}
       />
       <div className="row">

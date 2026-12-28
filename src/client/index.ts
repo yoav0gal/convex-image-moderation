@@ -19,7 +19,6 @@ import {
   type Model,
   type Outcome,
 } from "../shared.js";
-import { needle } from "../words.js";
 
 export {
   customModelArgs,
@@ -28,7 +27,6 @@ export {
   vDecision,
 } from "../shared.js";
 export type { Decision, ModerationError, Outcome, Source } from "../shared.js";
-export { hasWord } from "../words.js";
 export type { ComponentApi };
 
 type QueryCtx = Pick<GenericQueryCtx<GenericDataModel>, "runQuery">;
@@ -98,27 +96,6 @@ export function quick({ review, block }: QuickLimits = {}): ModelSpec {
     block: { explicit: 0.85, gore: 0.85, ...block },
   });
   return spec(["image"], async () => ({ type: "quick", ...limits }));
-}
-
-/**
- * Looks for words and phrases from a list of yours in text, inside your own
- * deployment. Capitals, accents and punctuation do not matter, and "ass" is not
- * found in "class". It blocks, or sends to review with `{ decision: "review" }`.
- */
-export function words(
-  list: readonly string[],
-  { decision = "block" }: { decision?: "review" | "block" } = {},
-): ModelSpec {
-  const blank = list.find((word) => !needle(word).trim());
-  if (!list.length || blank !== undefined)
-    throw new Error("words() needs words, and each needs a letter or a symbol");
-  if (list.length > 8192)
-    throw new Error("words() takes up to 8192 words. Use it twice for more");
-  return spec(["text"], async () => ({
-    type: "words",
-    words: [...list],
-    [decision]: { words: 1 },
-  }));
 }
 
 /**

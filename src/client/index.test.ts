@@ -25,7 +25,6 @@ import {
   quick,
   openai,
   rules,
-  words,
   customModelReturns,
   type Outcome,
   type Policy,
@@ -260,42 +259,6 @@ describe("check", () => {
       scores: { nsfw: 0.6, gore: 0.9 },
     });
     expect(fetch).not.toHaveBeenCalled();
-  });
-
-  test("looks for words before text leaves", async () => {
-    const calls = vi.fn(async () => Response.json({}));
-    vi.stubGlobal("fetch", calls);
-    const { t, moderation } = setup({
-      policy: {
-        models: [
-          rules({ rude: "Is rude." }, { reads: ["text"] }),
-          words(["jerk"]),
-        ],
-      },
-    });
-    const outcome = await t.action(
-      async (ctx) =>
-        await moderation.check(ctx, "photo", { text: "You JERK!" }),
-    );
-    expect(outcome).toEqual({
-      decision: "block",
-      scores: { words: 1 },
-      reasons: ["words"],
-    });
-    expect(calls).not.toHaveBeenCalled();
-  });
-
-  test("sends words to review when told to", async () => {
-    const { t, moderation } = setup({
-      policy: { models: [words(["jerk"], { decision: "review" })] },
-    });
-    const decide = (text: string) =>
-      t.action(
-        async (ctx) =>
-          (await moderation.check(ctx, "photo", { text })).decision,
-      );
-    expect(await decide("jerk")).toBe("review");
-    expect(await decide("hello")).toBe("allow");
   });
 
   test("runs models in order and stops at the first block", async () => {
@@ -873,8 +836,6 @@ test("limits that make no sense fail right away", () => {
     "would allow everything",
   );
   expect(() => openai({ review: {} })).toThrow("would allow everything");
-  expect(() => words([])).toThrow("needs words");
-  expect(() => words(["jerk", "..."])).toThrow("needs words");
   const misspelled = { review: { goer: 0.2 } } as object;
   expect(() => quick(misspelled)).toThrow('not "goer"');
 });

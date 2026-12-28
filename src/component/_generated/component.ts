@@ -42,12 +42,6 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               }
             | {
                 block?: Record<string, number>;
-                review?: Record<string, number>;
-                type: "words";
-                words: Array<string>;
-              }
-            | {
-                block?: Record<string, number>;
                 model: string;
                 reads: Array<"text" | "image">;
                 review?: Record<string, number>;
@@ -204,12 +198,6 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
                 block?: Record<string, number>;
                 review?: Record<string, number>;
                 type: "quick";
-              }
-            | {
-                block?: Record<string, number>;
-                review?: Record<string, number>;
-                type: "words";
-                words: Array<string>;
               }
             | {
                 block?: Record<string, number>;

@@ -9,18 +9,19 @@
   </picture>
 </p>
 
-**Check the photos and text your users post, without sending them to another
-company.** This [Convex component](https://convex.dev/components) runs two small
-image models and a word filter inside your own Convex deployment. No API key and
-no server. When you want a bigger model, add OpenAI or any other in one line.
+**Check the photos your users upload, without sending them to another company.**
+This [Convex component](https://convex.dev/components) runs two small image
+models inside your own Convex deployment. They find nudity, sexual content and
+gore, meaning blood, wounds and dead bodies. No API key and no server. When you
+want a bigger model, add OpenAI or any other in one line.
 
 ```ts
 const { decision } = await moderation.check(ctx, "avatar", { image });
 // "allow", "review" or "block"
 ```
 
-- **Private to start with.** Photos and text stay in your deployment, and the
-  quickest check takes about a third of a second, network included.
+- **Private to start with.** Photos stay in your deployment, and the quickest
+  check takes about a third of a second, network included.
 - **Any model you like.** [OpenAI](#openai), a
   [rule in plain words](#rules-in-plain-words), a
   [Hugging Face model](#a-model-from-hugging-face), or
@@ -56,13 +57,12 @@ say what each kind of content has to pass:
 
 ```ts
 // convex/moderation.ts
-import { Moderation, nsfw, quick, words } from "convex-image-moderation";
+import { Moderation, nsfw, quick } from "convex-image-moderation";
 import { components } from "./_generated/api";
 
 export const moderation = new Moderation(components.moderation, {
   policies: {
     avatar: { models: [quick(), nsfw()] },
-    comment: { models: [words(["your", "blocked", "words"])] },
   },
 });
 ```
@@ -93,9 +93,9 @@ That is a complete private setup. For posts that can appear a moment later,
 **The built-in models are small on purpose**, so that they fit inside a Convex
 function. They are good at one thing: `quick()` and `nsfw()` find nudity and
 sexual content, and `quick()` also finds most gore. They do not see weapons,
-hate or drugs, and they [make mistakes](#what-it-cannot-do). Bigger models at
-other companies look for more. If you are fine with sharing the content, add one
-after them.
+hate or drugs or read what is written in a picture, and they
+[make mistakes](#what-it-cannot-do). Bigger models at other companies look for
+more. If you are fine with sharing the content, add one after them.
 
 **Private.** Everything stays in your Convex deployment.
 
@@ -103,7 +103,6 @@ after them.
 | ------------- | ------------------------------------------------- | ---------------- |
 | `quick()`     | explicit photos and gore                          | nothing          |
 | `nsfw()`      | nudity and sexual photos, and it is stricter      | nothing          |
-| `words()`     | words and phrases from your list, in text         | a list           |
 | `openModel()` | what the Hugging Face model you pick was made for | two npm packages |
 
 **External.** The content goes to another company.
@@ -117,7 +116,7 @@ after them.
 Mix them as you like:
 
 ```ts
-post: { models: [quick(), nsfw(), words(list), openai()] },
+post: { models: [quick(), nsfw(), openai()] },
 ```
 
 The built-in ones always run first, and the others follow in order until one
@@ -126,7 +125,7 @@ blocks. So what a built-in model blocks never leaves your deployment.
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/where-dark.svg">
-    <img alt="Photos and text go from your app into your Convex deployment, where quick(), nsfw(), words() and openModel() check them. Hugging Face sends a model file and never gets a photo. Decision models, OpenAI and your own server get content only if you add them." src="docs/where-light.svg">
+    <img alt="Photos go from your app into your Convex deployment, where quick(), nsfw() and openModel() check them. Hugging Face sends a model file and never gets a photo. Decision models, OpenAI and your own server get photos only if you add them." src="docs/where-light.svg">
   </picture>
 </p>
 
@@ -256,6 +255,24 @@ policy to ask for more. You can also report content that was never submitted.
 After a moderator allows something, only new people can report it back into the
 queue.
 
+## Is it enough for the app stores?
+
+It gives you the photo filter, the reports and the review queue. Neither store
+says how good a filter has to be, and no filter promises approval. You still
+need to:
+
+- let people block each other, and show how to reach you
+- have people accept your terms before they post, for Google Play
+- answer reports in good time
+- publish your rules against child abuse, for social and dating apps on Google
+  Play
+- check names, captions and other text too, if your app has them
+
+For profile photos and logos, `[quick(), nsfw()]` with reports is a reasonable
+start. For a public feed, where people post anything, add `storeRules` or
+`openai()`. [What the app stores ask for](docs/app-stores.md) goes through it
+line by line.
+
 ## Models
 
 ### `quick()` and `nsfw()`
@@ -263,27 +280,6 @@ queue.
 Start with both. They disagree about art: of 200 paintings of nudes, `nsfw()`
 flagged 21% and `quick()` 2%. On 600 everyday photos both flagged about 1%. Take
 only `quick()` when a nude painting is fine and every tenth of a second counts.
-
-### `words()`
-
-It ignores capitals, accents and punctuation, and it does not find "ass" in
-"class". For a list to start from, the
-[`naughty-words`](https://www.npmjs.com/package/naughty-words) package has 28
-languages, and its types are in `@types/naughty-words`. Read the list first,
-because it is strict:
-
-```ts
-import naughtyWords from "naughty-words";
-
-comment: { models: [words(naughtyWords.en, { decision: "review" })] },
-```
-
-A word list knows no context, and people get around it with spelling like
-"j3rk". It is a start, not a judge. In languages that join words, such as Hebrew
-or German, list the forms you want to catch.
-
-To refuse a name right inside a mutation, call
-`hasWord(name, ["your", "blocked", "words"])`.
 
 ### OpenAI
 
@@ -330,11 +326,16 @@ with a zero-data-retention policy that do not train on what they get. Convex
 still keeps usage and billing records. A thousand photos cost from about $0.04.
 [Decision models](docs/decision-models.md) compares the 24 we ran on photos.
 
-**For the App Store and Google Play**, `rules(storeRules, { reads: ["text"] })`
-covers what they want kept out: sexual content, violence, hate, extremism,
-encouraging self-harm, harassment, and selling drugs or weapons. It is our
-reading, not a promise of approval, and a filter is only part of
-[what they ask for](docs/app-stores.md).
+`storeRules` is a set of rules for what the App Store and Google Play want kept
+out: sexual content, violence, hate, extremism, encouraging self-harm,
+harassment, and selling drugs or weapons. It also reads what is written in a
+picture:
+
+```ts
+post: {
+  models: [quick(), nsfw(), rules(storeRules, { reads: ["text", "image"] })],
+},
+```
 
 ### A model from Hugging Face
 
@@ -401,7 +402,10 @@ categories you name.
 Read this before you rely on it.
 
 - The built-in models look for sexual content and gore, and nothing else. They
-  do not read text inside a picture.
+  do not read. Of 14 pictures with a threat, an insult or an offer of drugs
+  written on them, they let all 14 pass, and `rules(storeRules)` blocked all 14.
+- It does not check text without another company. `openai()` and `rules()` read
+  text, and a `custom()` model can.
 - `quick()` misses gore more often than nudity. Its author reports that it finds
   75% of it, and calls their gore examples too few.
 - **It is not a child safety tool.** It cannot tell anyone's age and does not

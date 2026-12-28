@@ -13,7 +13,6 @@ import {
   type Outcome,
   type Scored,
 } from "../shared.js";
-import { hasWord } from "../words.js";
 import { internal } from "./_generated/api.js";
 import {
   action,
@@ -25,7 +24,6 @@ import {
 type Content = { text?: string; image?: ArrayBuffer };
 
 const TIMEOUT_MS = 15_000;
-const BUILT_IN: Model["type"][] = ["nsfw", "quick", "words"];
 
 /** Checks content right away and stores nothing. */
 export const now = action({
@@ -75,7 +73,7 @@ async function evaluate(
   content: Content,
 ): Promise<Outcome> {
   const outcome: Outcome = { decision: "allow", scores: {}, reasons: [] };
-  const isBuiltIn = ({ type }: Model) => BUILT_IN.includes(type);
+  const isBuiltIn = ({ type }: Model) => type === "nsfw" || type === "quick";
   const builtIn = models.filter(isBuiltIn);
   const others = models.filter((model) => !isBuiltIn(model));
   const early = await Promise.all(
@@ -169,11 +167,6 @@ async function ask(
       return await ctx.runAction(internal.quick.score, {
         image: content.image,
       });
-    case "words":
-      if (!content.text) return null;
-      return {
-        scores: { words: hasWord(content.text, model.words) ? 1 : 0 },
-      };
     case "rules": {
       const small = await shrink(ctx, only(content, model.reads));
       return "error" in small ? small : await decide(model, small);

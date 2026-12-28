@@ -46,11 +46,6 @@ const contact = await create("Write to me at someone@example.com");
 assert.deepEqual(contact.moderation.reasons, ["contactInfo"]);
 console.log("✓ runs a custom model");
 
-const rude = await create("Oh, Go to HELL!");
-assert.equal(rude.moderation.decision, "block");
-assert.deepEqual(rude.moderation.reasons, ["words"]);
-console.log("✓ blocks a word from the list");
-
 await client.mutation(api.posts.report, {
   id: portrait._id,
   reporter: "ann",
