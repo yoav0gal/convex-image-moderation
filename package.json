@@ -1,13 +1,13 @@
 {
-  "name": "convex-moderation",
+  "name": "convex-image-moderation",
   "description": "Image moderation for Convex. Checks photos inside your own deployment with small built-in models, and plugs into any other model.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yoav0gal/convex-moderation.git"
+    "url": "git+https://github.com/yoav0gal/convex-image-moderation.git"
   },
-  "homepage": "https://github.com/yoav0gal/convex-moderation#readme",
+  "homepage": "https://github.com/yoav0gal/convex-image-moderation#readme",
   "bugs": {
-    "url": "https://github.com/yoav0gal/convex-moderation/issues"
+    "url": "https://github.com/yoav0gal/convex-image-moderation/issues"
   },
   "version": "0.1.0",
   "license": "Apache-2.0",

@@ -1,7 +1,7 @@
 # Security
 
 Please report problems privately through
-[GitHub's security advisories](https://github.com/yoav0gal/convex-moderation/security/advisories/new),
+[GitHub's security advisories](https://github.com/yoav0gal/convex-image-moderation/security/advisories/new),
 not in a public issue.
 
 Good examples: a file that crashes the engine in a way that returns `allow`, a

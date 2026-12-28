@@ -12,7 +12,7 @@
 <rect x="190" y="150" width="262" height="82" rx="10" fill="#17241e" stroke="#33423b" stroke-width="1.5"/>
 <text x="206" y="178" font-size="16" font-weight="650" fill="#e8efeb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">openModel()</text>
 <text x="206" y="200" font-size="13.5" fill="#a3b4ac">A model from Hugging Face.</text>
-<text x="206" y="219" font-size="13.5" fill="#a3b4ac">Seconds, for background checks.</text>
+<text x="206" y="219" font-size="13.5" fill="#a3b4ac">Small ones take half a second.</text>
 <rect x="190" y="244" width="262" height="82" rx="10" fill="#17241e" stroke="#33423b" stroke-width="1.5"/>
 <text x="206" y="272" font-size="16" font-weight="650" fill="#e8efeb">Small copy</text>
 <text x="206" y="294" font-size="13.5" fill="#a3b4ac">About 1024 pixels, and nothing</text>

@@ -1,4 +1,4 @@
-import { customModelArgs, customModelReturns } from "convex-moderation";
+import { customModelArgs, customModelReturns } from "convex-image-moderation";
 import { internalAction } from "./_generated/server";
 
 /** Sends the photo to your own server, and nowhere else. */

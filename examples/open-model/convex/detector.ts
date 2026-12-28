@@ -1,11 +1,12 @@
 "use node";
-import { customModelArgs, customModelReturns } from "convex-moderation";
-import { openModel } from "convex-moderation/onnx";
+import { customModelArgs, customModelReturns } from "convex-image-moderation";
+import { openModel } from "convex-image-moderation/onnx";
 import { internalAction } from "./_generated/server";
 
 const detect = openModel({
-  repo: "onnx-community/nsfw_image_detection-ONNX",
-  revision: "1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5",
+  repo: "afterglow-sh/nsfw-classifier-vision-mini",
+  revision: "0d6c1236c73c368618f1511c1efbfc8e8f4172cd",
+  file: "onnx/model.onnx",
 });
 
 export const score = internalAction({

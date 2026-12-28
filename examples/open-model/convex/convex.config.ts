@@ -1,4 +1,4 @@
-import moderation from "convex-moderation/convex.config";
+import moderation from "convex-image-moderation/convex.config";
 import { defineApp } from "convex/server";
 
 const app = defineApp();

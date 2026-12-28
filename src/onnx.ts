@@ -88,9 +88,15 @@ async function load(
   maxBytes: number,
   labels?: string[],
 ): Promise<Classifier> {
-  const [config, processor, weights] = await Promise.all([
-    download(`${url}config.json`).then((response) => response.json()),
-    download(`${url}preprocessor_config.json`).then((r) => r.json()),
+  const json = async (name: string) =>
+    await (await download(url + name)).json();
+  const [[config, processor], weights] = await Promise.all([
+    json("config.json").then(async (config) => [
+      config,
+      config.pretrained_cfg
+        ? fromTimm(config.pretrained_cfg)
+        : await json("preprocessor_config.json"),
+    ]),
     download(url + file, maxBytes).then((response) => response.arrayBuffer()),
   ]);
   // The size above can be of a compressed file.
@@ -119,7 +125,8 @@ async function load(
       `${url} prepares photos in a way that openModel() does not support`,
     );
   }
-  const id2label: Record<string, string> = config.id2label ?? {};
+  const id2label: Record<string, string> =
+    config.id2label ?? config.label_names ?? {};
   const names = labels ?? Object.keys(id2label).map((_, n) => id2label[n]);
   if (names.includes(undefined!))
     throw new Error(
@@ -146,6 +153,24 @@ async function load(
       const deviation = normal ? processor.image_std[channel] : 1;
       return (value) => (value * scale - mean) / deviation;
     }),
+  };
+}
+
+/** Models made with timm keep the same settings in `config.json`, under other names. */
+function fromTimm(settings: {
+  crop_mode?: string;
+  crop_pct?: number;
+  input_size: number[];
+  interpolation: string;
+  mean: number[];
+  std: number[];
+}) {
+  return {
+    do_center_crop: settings.crop_mode !== "squash" || settings.crop_pct !== 1,
+    size: { height: settings.input_size[1], width: settings.input_size[2] },
+    resample: { lanczos: 1, bilinear: 2, bicubic: 3 }[settings.interpolation],
+    image_mean: settings.mean,
+    image_std: settings.std,
   };
 }
 

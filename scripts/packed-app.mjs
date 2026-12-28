@@ -25,7 +25,7 @@ const run = (cwd, command, ...args) =>
 
 /** `example` is a folder in this repository to copy into the app. */
 export function createApp(example, target, manifest) {
-  const app = mkdtempSync(join(tmpdir(), "convex-moderation-"));
+  const app = mkdtempSync(join(tmpdir(), "convex-image-moderation-"));
   const pack = ["pack", "--json", "--ignore-scripts", "--pack-destination"];
   const [{ filename, size, files }] = JSON.parse(
     run(root, "npm", ...pack, app),
@@ -38,7 +38,7 @@ export function createApp(example, target, manifest) {
       !/_generated|node_modules|\.convex|\.env|\.test\.ts$/.test(path),
   });
   const { dependencies, ...rest } = manifest;
-  dependencies["convex-moderation"] = `file:${filename}`;
+  dependencies["convex-image-moderation"] = `file:${filename}`;
   writeFileSync(
     join(app, "package.json"),
     JSON.stringify({ ...rest, private: true, type: "module", dependencies }),

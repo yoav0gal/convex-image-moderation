@@ -20,16 +20,23 @@ function print(name, times) {
   console.log(`${name.padEnd(44)} median ${median}, p95 ${p95}`);
 }
 
-const checks = ["nsfw()", "quick()", ...process.argv.slice(2)].map((model) => {
+const checks = [
+  "nsfw()",
+  "quick()",
+  "quick() and nsfw()",
+  ...process.argv.slice(2),
+].map((model) => {
+  const inside = [];
   const check = async () => {
-    const { error } = await client.action(api.playground.check, {
+    const { error, ms } = await client.action(api.playground.check, {
       model,
       rule: "Shows nudity or sexual content.",
       image,
     });
     if (error) throw new Error(`${model} could not check it: ${error}`);
+    inside.push(ms);
   };
-  return { model, check, times: [] };
+  return { model, check, inside, times: [] };
 });
 const ping = () => client.query(api.posts.mine, { author: "nobody" });
 
@@ -42,7 +49,8 @@ for (let i = 0; i < RUNS; i++) {
   for (const { check, times } of checks) times.push(await time(check));
 }
 print("An empty query, for the network", trips);
-for (const { model, check, times } of checks) {
+for (const { model, check, inside, times } of checks) {
+  print(`${model}, inside Convex`, inside.slice(1));
   print(model, times);
   print(
     `${model}, ${TOGETHER} at once, each`,

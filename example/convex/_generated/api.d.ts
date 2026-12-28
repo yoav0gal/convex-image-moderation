@@ -53,5 +53,5 @@ export declare const internal: FilterApi<
 >;
 
 export declare const components: {
-  moderation: import("convex-moderation/_generated/component.js").ComponentApi<"moderation">;
+  moderation: import("convex-image-moderation/_generated/component.js").ComponentApi<"moderation">;
 };

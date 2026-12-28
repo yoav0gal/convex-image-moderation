@@ -12,7 +12,7 @@ gets a copy of the photo.
 | --------------- | --------------------------------------------------- | ------------------------------------------------- |
 | Models          | Image classifiers in ONNX format, up to about 90 MB | Anything you can run                              |
 | Photos go to    | your Convex deployment                              | your Convex deployment, then your server          |
-| Time per check  | about 3.5 seconds with 2 GB of memory               | depends on your machine                           |
+| Time per check  | about half a second with a small model              | depends on your machine                           |
 | You look after  | nothing                                             | a server, its address and its token               |
 | Working example | [`examples/open-model`](../examples/open-model)     | [`examples/self-hosted`](../examples/self-hosted) |
 
@@ -43,9 +43,9 @@ wants memory:
 ```
 
 `defaultMemoryMb` needs Convex 1.51 and applies to all your Node.js actions,
-which are billed for that size. Convex calls it a beta. Without it the default
-model still runs in 512 MB, and
-[takes about three times as long](#time-and-memory).
+which are billed for that size. Convex calls it a beta. Without it actions get
+512 MB, which is too little for this model. Starting the software that runs
+models takes several hundred megabytes for a moment, even for a small one.
 
 Load the model at the top of a Node.js file, so that it stays in memory between
 checks:
@@ -53,13 +53,14 @@ checks:
 ```ts
 // convex/detector.ts
 "use node";
-import { customModelArgs, customModelReturns } from "convex-moderation";
-import { openModel } from "convex-moderation/onnx";
+import { customModelArgs, customModelReturns } from "convex-image-moderation";
+import { openModel } from "convex-image-moderation/onnx";
 import { internalAction } from "./_generated/server";
 
 const detect = openModel({
-  repo: "onnx-community/nsfw_image_detection-ONNX",
-  revision: "1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5",
+  repo: "afterglow-sh/nsfw-classifier-vision-mini",
+  revision: "0d6c1236c73c368618f1511c1efbfc8e8f4172cd",
+  file: "onnx/model.onnx",
 });
 
 export const score = internalAction({
@@ -68,6 +69,10 @@ export const score = internalAction({
   handler: async (_ctx, { image }) => await detect(image),
 });
 ```
+
+**Pick a small model.** Its size decides how long you wait. This one has 5
+million weights and answers in about half a second. The popular ones have 86
+million and take five times as long.
 
 Then use it in a policy. The names in `review` and `block` are the model's own
 labels:
@@ -93,10 +98,10 @@ points into your own API.
 not know how to follow. It cannot tell whether the settings themselves are
 right, so compare a few scores with the model's page. It needs:
 
-- **A public Hugging Face repository** with `config.json`,
-  `preprocessor_config.json` and an ONNX file. Many authors include one, and
-  [onnx-community](https://huggingface.co/onnx-community) has conversions of
-  popular models.
+- **A public Hugging Face repository** with `config.json` and an ONNX file, and
+  with `preprocessor_config.json` unless it is a timm model. Many authors
+  include one, and [onnx-community](https://huggingface.co/onnx-community) has
+  conversions of popular models.
 - **An image classifier** with one image as input and an output named `logits`.
   Object detectors, CLIP and models that answer in words do not work.
 - **A preprocessor that squashes the photo to a fixed size**, as ViT and Swin
@@ -105,7 +110,8 @@ right, so compare a few scores with the model's page. It needs:
   outside it that nobody looked at. The settings need `size` with a `width` and
   a `height`. If `image_processor_type` is not a ViT one, they also have to
   spell out `resample` and `"do_center_crop": false`, because many types crop
-  when they say nothing.
+  when they say nothing. A timm model needs `"crop_mode": "squash"` and
+  `"crop_pct": 1.0` in its `pretrained_cfg`.
 - **A small enough file.** The default, `onnx/model_q4.onnx`, has 4-bit weights
   and is 58 MB for a model of ViT-Base size. Files over 60 MB are refused unless
   you raise `maxBytes`, because they do not fit in 512 MB of memory.
@@ -120,8 +126,9 @@ It reads JPEG, PNG and WebP. Photos over 5 MB are too big for a Node.js action.
 Those, animations and photos longer than 3:1 go to review. Shrink photos in your
 app before you upload them, which also makes everything faster.
 
-With 2 GB of memory you can use the 8-bit file, which stays closer to the
-original model and takes the same time:
+Bigger models come in several files. For this popular one, with 86 million
+weights, the 8-bit file stays closer to the original than the default and takes
+the same time:
 
 ```ts
 const detect = openModel({
@@ -136,11 +143,19 @@ const detect = openModel({
 
 | Model                                                                                                                                                                                      | Commit                                     | License                                        | Labels           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ | ---------------------------------------------- | ---------------- |
+| [afterglow-sh/nsfw-classifier-vision-mini](https://huggingface.co/afterglow-sh/nsfw-classifier-vision-mini), the fast one                                                                  | `0d6c1236c73c368618f1511c1efbfc8e8f4172cd` | Apache 2.0                                     | `sfw`, `nsfw`    |
 | [Falconsai/nsfw_image_detection](https://huggingface.co/Falconsai/nsfw_image_detection), as [converted by onnx-community](https://huggingface.co/onnx-community/nsfw_image_detection-ONNX) | `1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5` | Apache 2.0. The conversion does not state one. | `normal`, `nsfw` |
 | [AdamCodd/vit-base-nsfw-detector](https://huggingface.co/AdamCodd/vit-base-nsfw-detector), about three times as slow                                                                       | `8587de998f441aac03fdd57a85d2e4cb808c7d64` | Apache 2.0                                     | `sfw`, `nsfw`    |
 
-How far their scores are from the full-precision model in Hugging Face's own
-pipeline, on 31 paintings and everyday photos:
+The first one flags nudity more often than the built-in models. At 0.5 it
+flagged 113 of 200 paintings of nudes and none of 200 everyday photos. Its
+authors trained it on 20,000 pictures, say that few of them were real explicit
+photos, and call its testing limited. So use it next to the built-in models, not
+instead of them. On 100 pictures its scores were within 0.006 of the original on
+average and 0.06 at most.
+
+How far the scores of the other two are from the full-precision model in Hugging
+Face's own pipeline, on 31 paintings and everyday photos:
 
 | Model     | 4-bit file                     | 8-bit file                     |
 | --------- | ------------------------------ | ------------------------------ |
@@ -166,27 +181,30 @@ use.
 ### Time and memory
 
 Most popular detectors are ViT-Base models with 86 million weights. The built-in
-ones have about 6 million, and that is nearly all of the difference in speed. If
-you find a smaller one that fits the list above, it will be quicker here too.
+ones and Afterglow's have 5 or 6 million, and that is nearly all of the
+difference in speed.
 
-Measured on a Convex cloud dev deployment with the Falconsai model and a 54 KB
-photo, a few minutes after deploying:
+Measured on a Convex cloud dev deployment with a 54 KB photo, a few minutes
+after deploying, network included:
 
-| Memory              | A usual check | The first on a new machine | Checks | Checks in 20 GB-hours  |
-| ------------------- | ------------- | -------------------------- | ------ | ---------------------- |
-| 2048 MB, 4-bit file | 3.5 s         | about 8 s                  | 60     | about 11,000           |
-| 2048 MB, 8-bit file | 3.3 s         | not measured               | 38     | about 12,000           |
-| 512 MB, 4-bit file  | 8 to 12 s     | 21 to 27 s                 | 27     | about 12,000 to 18,000 |
+| Model and memory               | A usual check      | The first on a new machine |
+| ------------------------------ | ------------------ | -------------------------- |
+| Afterglow, 2048 MB             | 0.5 s              | about 6 s                  |
+| Falconsai, 2048 MB, 4-bit file | 2.6 to 3.5 s       | about 8 s                  |
+| Falconsai, 2048 MB, 8-bit file | 3.3 s              | not measured               |
+| Falconsai, 512 MB, 4-bit file  | 8 to 12 s          | 21 to 27 s                 |
+| Afterglow, 512 MB              | runs out of memory | runs out of memory         |
 
-20 GB-hours is what the free plan includes each month. In the first minutes
-after a deploy, Convex may give actions more memory than you set, so they look
-faster than they will be.
+In the first minutes after a deploy, Convex may give actions more memory than
+you set, so they look faster than they will be.
 
-The 4-bit file peaks at about 500 MB of memory. That did not crash in 512 MB,
-and it leaves no room for a bigger model. The 8-bit file reached about 900 MB.
+The free plan includes 20 GB-hours a month. With Falconsai that is about 11,000
+checks. A smaller model gets you more, because you pay for time.
 
-So use it with `submit`, where nobody waits. If Hugging Face is down when a new
-machine starts, the check is retried and then goes to review.
+A new machine starts after a deploy, after a quiet while, and when many people
+upload at once. So use `submit`, where nobody waits, unless a few seconds now
+and then are fine. If Hugging Face is down when a new machine starts, the check
+is retried and then goes to review.
 
 ## On your own server
 

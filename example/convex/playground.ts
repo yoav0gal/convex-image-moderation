@@ -1,4 +1,4 @@
-import { Moderation, nsfw, quick, rules } from "convex-moderation";
+import { Moderation, nsfw, quick, rules } from "convex-image-moderation";
 import { ConvexError, v } from "convex/values";
 import { components } from "./_generated/api.js";
 import { action } from "./_generated/server.js";
@@ -13,7 +13,7 @@ export const check = action({
   },
   handler: async (ctx, { model, rule, ...content }) => {
     const playground = new Moderation(components.moderation, {
-      policies: { play: { models: [pick(model, rule)] } },
+      policies: { play: { models: pick(model, rule) } },
     });
     const start = Date.now();
     const outcome = await playground.check(ctx, "play", content);
@@ -22,13 +22,14 @@ export const check = action({
 });
 
 function pick(model: string, rule: string) {
-  if (model === "nsfw()") return nsfw();
-  if (model === "quick()") return quick();
+  if (model === "quick() and nsfw()") return [quick(), nsfw()];
+  if (model === "quick()") return [quick()];
+  if (model === "nsfw()") return [nsfw()];
   // Anybody who can open the demo could spend the gateway credit of its owner.
   if (process.env.DECISION_MODELS !== "on") {
     throw new ConvexError(
       "Decision models cost money, so they are off. Turn them on with `npx convex env set DECISION_MODELS on`.",
     );
   }
-  return rules({ rule }, { model, reads: ["text", "image"] });
+  return [rules({ rule }, { model, reads: ["text", "image"] })];
 }

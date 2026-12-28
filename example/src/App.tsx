@@ -29,7 +29,7 @@ export default function App() {
   return (
     <main>
       <header>
-        <h1>Convex Moderation</h1>
+        <h1>Convex Image Moderation</h1>
         <p>
           Post something. The photo is scored inside this Convex deployment, and
           nobody sees the post until it is allowed.
@@ -313,8 +313,9 @@ const MODELS = [
   "cloudflare/clef-2",
   "google/gemini-decision-2",
   "microsoft/microsoft-decision-1.1",
-  "nsfw()",
+  "quick() and nsfw()",
   "quick()",
+  "nsfw()",
 ];
 
 function Preview({ photo }: { photo: Blob }) {
@@ -368,8 +369,8 @@ function Playground() {
       <h2 id="playground">Try a model</h2>
       <p>
         The first four are decision models. They answer a rule you write, and
-        get a small copy of the photo through the Convex AI Gateway. The last
-        two run inside this deployment.
+        get a small copy of the photo through the Convex AI Gateway. The others
+        run inside this deployment.
       </p>
       <form className="composer" onSubmit={(event) => void submit(event)}>
         <label htmlFor="model">Model</label>

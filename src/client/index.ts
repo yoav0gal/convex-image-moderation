@@ -126,6 +126,24 @@ export function rules(
 }
 
 /**
+ * What the App Store and Google Play do not want in content from users, as rules for
+ * `rules()`. Add your own, or leave some out: `rules({ ...storeRules, spam: "…" })`.
+ * This is our reading of their policies in December 2026, not a promise of approval.
+ */
+export const storeRules = {
+  sexual:
+    "Shows or describes sexual acts or nudity meant to arouse, or offers sexual services.",
+  violence:
+    "Shows gore or graphic real violence, or threatens or encourages violence.",
+  hate: "Demeans people for their race, religion, origin, gender, sexuality or disability, or shows a hate symbol.",
+  extremism: "Praises or recruits for a terrorist or violent extremist group.",
+  selfHarm: "Encourages suicide, self-harm or an eating disorder.",
+  harassment: "Threatens, bullies or humiliates a specific person.",
+  illegalSales:
+    "Sells or arranges to sell drugs, cannabis, tobacco, vapes, guns, ammunition or explosives.",
+};
+
+/**
  * Checks text and images with OpenAI's free moderation endpoint. Without limits
  * it blocks whatever OpenAI flags; with limits, only the categories you name count.
  */
@@ -190,7 +208,7 @@ function checked(limits: CategoryLimits): CategoryLimits {
 }
 
 export type Policy = {
-  /** Run in order until one blocks, so put the cheap and private ones first. */
+  /** The built-in ones run first and together, then the others in order until one blocks. */
   models: ModelSpec[];
   /** Called with every decision about a submitted item, in the same transaction. */
   onDecision?: OnDecision;

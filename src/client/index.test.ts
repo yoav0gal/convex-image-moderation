@@ -241,6 +241,26 @@ describe("check", () => {
     expect(outcome.decision).toBe("allow");
   });
 
+  test("runs the built-in models before anything leaves", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const { t, moderation } = setup({
+      nsfw: 0.6,
+      gore: 0.9,
+      policy: { models: [nsfw(), openai(), quick()] },
+    });
+    const outcome = await t.action(
+      async (ctx) =>
+        await moderation.check(ctx, "photo", { image: new ArrayBuffer(8) }),
+    );
+    expect(outcome).toMatchObject({
+      decision: "block",
+      reasons: ["nsfw", "gore"],
+      scores: { nsfw: 0.6, gore: 0.9 },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   test("runs models in order and stops at the first block", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);

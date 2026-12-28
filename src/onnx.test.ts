@@ -115,6 +115,34 @@ describe("openModel", () => {
     expect((await score(clear))!.red).toBeCloseTo(sigmoid(1), 4);
   });
 
+  test("reads the settings of timm models from config.json", async () => {
+    const settings = {
+      crop_mode: "squash",
+      crop_pct: 1,
+      input_size: [3, 8, 8],
+      interpolation: "bicubic",
+      mean: [0.5, 0.5, 0.5],
+      std: [0.5, 0.5, 0.5],
+    };
+    const timm = (changes: object) => () =>
+      Response.json({
+        label_names: ["red", "green", "blue"],
+        problem_type: "multi_label_classification",
+        pretrained_cfg: { ...settings, ...changes },
+      });
+    delete repo["preprocessor_config.json"];
+    repo["config.json"] = timm({});
+    const photo = await solid("rgb(255, 0, 51)").png().toBuffer();
+    const scores = (await score(photo))!;
+    expect(Object.keys(scores)).toEqual(["red", "green", "blue"]);
+    expect(scores.red).toBeCloseTo(sigmoid(1), 4);
+    expect(scores.blue).toBeCloseTo(sigmoid(-0.6), 4);
+    for (const crop of [{ crop_mode: "center" }, { crop_pct: 0.9 }]) {
+      repo["config.json"] = timm(crop);
+      await expect(score(photo)).rejects.toThrow("does not support");
+    }
+  });
+
   test("accepts other types that spell their settings out", async () => {
     const image_processor_type = "DeiTImageProcessor";
     repo["preprocessor_config.json"] = () =>

@@ -1,4 +1,4 @@
-import { custom, Moderation, nsfw } from "convex-moderation";
+import { custom, Moderation, nsfw } from "convex-image-moderation";
 import { components, internal } from "./_generated/api";
 
 export const moderation: Moderation<"photo"> = new Moderation(

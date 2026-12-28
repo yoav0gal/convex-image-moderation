@@ -18,6 +18,6 @@ body:
   - type: input
     id: versions
     attributes:
-      label: Versions of convex-moderation and convex
+      label: Versions of convex-image-moderation and convex
     validations:
       required: true

@@ -63,15 +63,24 @@ export const item = internalAction({
   },
 });
 
-/** Runs models in order and stops at the first "block". */
+/**
+ * Runs the built-in models at once, and then the others in order until one blocks.
+ * So nothing leaves the deployment that a built-in model would have blocked.
+ */
 async function evaluate(
   ctx: ActionCtx,
   models: Model[],
   content: Content,
 ): Promise<Outcome> {
   const outcome: Outcome = { decision: "allow", scores: {}, reasons: [] };
-  for (const model of models) {
-    const scored = await run(ctx, model, content);
+  const isBuiltIn = ({ type }: Model) => type === "nsfw" || type === "quick";
+  const builtIn = models.filter(isBuiltIn);
+  const others = models.filter((model) => !isBuiltIn(model));
+  const early = await Promise.all(
+    builtIn.map((model) => run(ctx, model, content)),
+  );
+  for (const [n, model] of [...builtIn, ...others].entries()) {
+    const scored = n < early.length ? early[n] : await run(ctx, model, content);
     if (!scored) continue;
     if ("error" in scored) {
       outcome.error ??= scored.error;

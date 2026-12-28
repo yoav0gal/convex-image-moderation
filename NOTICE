@@ -1,4 +1,4 @@
-convex-moderation
+convex-image-moderation
 Copyright 2026 Yoav Gal
 
 src/component/engine.wasm contains weights derived from

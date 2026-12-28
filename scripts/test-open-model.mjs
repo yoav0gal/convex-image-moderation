@@ -29,12 +29,12 @@ if (process.argv[2] !== "check") {
 
   const portrait = await check(fixture("astronaut.jpg"));
   assert.equal(portrait.decision, "allow");
-  assert.ok(portrait.scores.normal > 0.9, "the open model did not answer");
+  assert.ok(portrait.scores.sfw > 0.9, "the open model did not answer");
   console.log("✓ allows a portrait", portrait.scores);
 
   const nude = await check(fixture("venus.jpg"));
   assert.equal(nude.decision, "review");
-  assert.ok(nude.scores.nsfw > 0.95, "the open model did not flag it");
+  assert.ok(nude.scores.nsfw > 0.5 && nude.scores.sfw < 0.5, "the open model did not flag it");
   console.log("✓ holds back a nude", nude.scores);
 
   const animated = await check(fixture("animated.webp"));

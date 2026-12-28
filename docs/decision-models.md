@@ -97,7 +97,7 @@ the same small copy:
 
 ```ts
 // convex/decide.ts
-import { customModelArgs, customModelReturns } from "convex-moderation";
+import { customModelArgs, customModelReturns } from "convex-image-moderation";
 import { Base64 } from "convex/values";
 import { internalAction } from "./_generated/server";
 

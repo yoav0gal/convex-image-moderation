@@ -1,6 +1,6 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import { decisionArgs } from "convex-moderation";
+import { decisionArgs } from "convex-image-moderation";
 import {
   action,
   internalMutation,

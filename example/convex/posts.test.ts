@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
-import { decisionArgs } from "convex-moderation";
-import { register } from "convex-moderation/test";
+import { decisionArgs } from "convex-image-moderation";
+import { register } from "convex-image-moderation/test";
 import { makeFunctionReference, type FunctionReturnType } from "convex/server";
 import { v } from "convex/values";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";

@@ -1,6 +1,8 @@
-# Convex Moderation
+# Convex Image Moderation
 
-[![Test](https://github.com/yoav0gal/convex-moderation/actions/workflows/test.yml/badge.svg)](https://github.com/yoav0gal/convex-moderation/actions/workflows/test.yml)
+[![Test](https://github.com/yoav0gal/convex-image-moderation/actions/workflows/test.yml/badge.svg)](https://github.com/yoav0gal/convex-image-moderation/actions/workflows/test.yml)
+
+<!-- START: Include on https://convex.dev/components -->
 
 <p>
   <picture>
@@ -39,7 +41,7 @@ It checks text as well.
 ## Quickstart
 
 ```sh
-npm install convex-moderation
+npm install convex-image-moderation
 ```
 
 It needs Convex 1.47 or newer. Add the component:
@@ -47,7 +49,7 @@ It needs Convex 1.47 or newer. Add the component:
 ```ts
 // convex/convex.config.ts
 import { defineApp } from "convex/server";
-import moderation from "convex-moderation/convex.config";
+import moderation from "convex-image-moderation/convex.config";
 
 const app = defineApp();
 app.use(moderation);
@@ -59,15 +61,19 @@ say what each kind of content has to pass:
 
 ```ts
 // convex/moderation.ts
-import { Moderation, nsfw } from "convex-moderation";
+import { Moderation, nsfw, quick } from "convex-image-moderation";
 import { components } from "./_generated/api";
 
 export const moderation = new Moderation(components.moderation, {
   policies: {
-    avatar: { models: [nsfw()] },
+    avatar: { models: [quick(), nsfw()] },
   },
 });
 ```
+
+This is the setup we recommend, and photos never leave your deployment.
+`quick()` looks for explicit content and gore, and `nsfw()` is stricter about
+nudity.
 
 Then check a photo [while somebody waits](#check-now) or
 [in the background](#check-in-the-background).
@@ -77,7 +83,7 @@ Then check a photo [while somebody waits](#check-now) or
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-    <img alt="Median time for one photo: quick() 0.34 seconds, rules() with a decision model 0.38, nsfw() 0.55 and openModel() 3.5. About 0.15 seconds of each is the network." src="docs/speed-light.svg">
+    <img alt="Median time for one photo: quick() 0.36 seconds, rules() with a decision model 0.41, openModel() with a small model 0.52, nsfw() 0.54, and quick() and nsfw() together 0.73. About 0.15 seconds of each is the network." src="docs/speed-light.svg">
   </picture>
 </p>
 
@@ -92,9 +98,10 @@ Then check a photo [while somebody waits](#check-now) or
 
 "Nobody" means that photos stay in your Convex deployment.
 
-A policy can list several. They run in order and stop at the first `block`, so
-put the built-in ones first. Each gets only the text or image it reads, and what
-an earlier one blocks never reaches a later one.
+A policy can list several. The built-in ones always run first, at the same time.
+Then the others run in order until one blocks. So a photo that a built-in model
+blocks never leaves your deployment. Each model gets only the text or image it
+reads.
 
 <p>
   <picture>
@@ -110,10 +117,9 @@ an earlier one blocks never reaches a later one.
 through. It also knows gore, which `nsfw()` does not.
 
 They disagree about art. Of 200 paintings of nudes, `nsfw()` flagged 21% and
-`quick()` 2%. On 600 everyday photos both flagged about 1%. So take `quick()`
-when a nude painting is fine and you want speed, `nsfw()` when you want to be
-stricter, and `[quick(), nsfw()]` for both. [How they work](#how-it-works) has
-what their authors measured.
+`quick()` 2%. On 600 everyday photos both flagged about 1%. So start with both,
+and take only `quick()` when a nude painting is fine and every tenth of a second
+counts. [How they work](#how-it-works) has what their authors measured.
 
 ### Rules in plain words
 
@@ -155,20 +161,44 @@ use only hosts that keep nothing and train on nothing. With the default model a
 thousand photos cost from about $0.04, and a thousand short messages about
 $0.015.
 
+### What the app stores ask for
+
+The App Store and Google Play want apps to keep some things out of what users
+post. `storeRules` is our reading of that, as rules you can use right away:
+
+```ts
+import { nsfw, quick, rules, storeRules } from "convex-image-moderation";
+
+post: {
+  models: [
+    quick(),
+    nsfw(),
+    rules(storeRules, { reads: ["text", "image"] }),
+  ],
+},
+```
+
+It covers sexual content, violence, hate, extremism, encouraging self-harm,
+harassment, and selling drugs or weapons. Add your own with
+`{ ...storeRules, spam: "Advertises something." }`. It cannot promise that a
+store approves your app, and a filter is only part of
+[what they require](docs/app-stores.md).
+
 ### A model from Hugging Face
 
-Pick an image classifier and pin its commit:
+Pick a small image classifier and pin its commit:
 
 ```ts
 // convex/detector.ts
 "use node";
-import { customModelArgs, customModelReturns } from "convex-moderation";
-import { openModel } from "convex-moderation/onnx";
+import { customModelArgs, customModelReturns } from "convex-image-moderation";
+import { openModel } from "convex-image-moderation/onnx";
 import { internalAction } from "./_generated/server";
 
 const detect = openModel({
-  repo: "onnx-community/nsfw_image_detection-ONNX",
-  revision: "1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5",
+  repo: "afterglow-sh/nsfw-classifier-vision-mini",
+  revision: "0d6c1236c73c368618f1511c1efbfc8e8f4172cd",
+  file: "onnx/model.onnx",
 });
 
 export const score = internalAction({
@@ -192,11 +222,11 @@ photo: {
 
 It runs in a Convex Node.js action, so it needs
 `npm install onnxruntime-web sharp` and a few lines in `convex.json`. Not every
-model works. This one is 14 times the size of `quick()`, and it takes about 3.5
-seconds with 2 GB of memory, or 8 on a new machine, so you want it in the
-background. [Bring your own image model](docs/open-models.md) has the setup, the
-exact formats, the models we tested, their licenses, and how to use a server of
-your own for the rest.
+model works, and its size decides the speed. This one has 5 million weights and
+takes about half a second, or 6 on a new machine. Popular ones with 86 million
+take about 3. [Bring your own image model](docs/open-models.md) has the setup,
+the exact formats, the models we tested, their licenses, and how to use a server
+of your own for the rest.
 
 ### Anything else
 
@@ -277,7 +307,7 @@ export const moderation: Moderation<"post"> = new Moderation(
 
 ```ts
 // convex/posts.ts
-import { decisionArgs } from "convex-moderation";
+import { decisionArgs } from "convex-image-moderation";
 
 export const create = mutation({
   args: { image: v.id("_storage") },
@@ -391,12 +421,13 @@ queue.
 Measured from a laptop with a 54 KB photo and a Convex cloud dev deployment,
 using `npm run bench`:
 
-|                                 | Median | 95th percentile | 16 at once, each |
-| ------------------------------- | ------ | --------------- | ---------------- |
-| An empty query, for the network | 153 ms | 449 ms          |                  |
-| `quick()`                       | 341 ms | 389 ms          | 470 ms           |
-| `rules()` with `jev-1.14`       | 383 ms | 528 ms          | 507 ms           |
-| `nsfw()`                        | 554 ms | 998 ms          | 900 ms           |
+|                                 | Inside Convex | Median, with network | 95th percentile | 16 at once, each |
+| ------------------------------- | ------------- | -------------------- | --------------- | ---------------- |
+| An empty query, for the network |               | 151 ms               | 445 ms          |                  |
+| `quick()`                       | 132 ms        | 355 ms               | 1072 ms         | 460 ms           |
+| `nsfw()`                        | 332 ms        | 544 ms               | 1220 ms         | 732 ms           |
+| `quick()` and `nsfw()`          | 524 ms        | 726 ms               | 853 ms          | 630 ms           |
+| `rules()` with `jev-1.14`       | 197 ms        | 410 ms               | 1771 ms         | 463 ms           |
 
 Three things keep a check quick:
 
@@ -411,9 +442,9 @@ Three things keep a check quick:
 
 What a check uses on Convex:
 
-- **Function calls:** three for `check` with a photo and a built-in model,
+- **Function calls:** four for `check` with a photo and both built-in models,
   counting your own action, and one more for a small copy. The free plan's
-  million calls a month cover about 300,000 of them. `submit` uses a few more.
+  million calls a month cover about 250,000 of them. `submit` uses a few more.
 - **File egress:** none when you check bytes before storing them. Reading a
   stored photo counts, so the free gigabyte covers about 3,300 photos of 300 KB.
 
@@ -487,7 +518,7 @@ only until there is a decision, and it never stores photos.
 
 ```ts
 import { convexTest } from "convex-test";
-import { register } from "convex-moderation/test";
+import { register } from "convex-image-moderation/test";
 
 const t = convexTest({ schema, modules });
 register(t, "moderation", { nsfw: 0.9 }); // every photo scores 0.9
@@ -505,8 +536,8 @@ you pass, so do not let it call a real API there.
 ## Try the demo
 
 ```sh
-git clone https://github.com/yoav0gal/convex-moderation
-cd convex-moderation
+git clone https://github.com/yoav0gal/convex-image-moderation
+cd convex-image-moderation
 npm install
 npm run dev
 ```
@@ -523,6 +554,8 @@ needs no Convex account. Decision models do, and they are off until you run
     <img alt="The demo app. A portrait is allowed and shows in the feed. A nude painting waits in the moderators' queue with a score of 0.84." src="docs/demo-light.png">
   </picture>
 </p>
+
+<!-- END: Include on https://convex.dev/components -->
 
 ## Contributing
 
