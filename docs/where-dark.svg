@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 300" role="img" aria-label="Photos go from your app into your Convex deployment, where nsfw() and openModel() score them. They leave it only if you add your own server or openai()." font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a3b4ac"/></marker></defs>
+<rect width="920" height="300" fill="#0d1117"/>
+<rect x="176" y="16" width="448" height="268" rx="16" fill="#10201a" stroke="#3fae72" stroke-width="1.75"/>
+<text x="198" y="46" font-size="16" font-weight="650" fill="#6fd49b">Your Convex deployment</text>
+<rect x="20" y="126" width="112" height="66" rx="10" fill="#17241e" stroke="#33423b" stroke-width="1.5"/>
+<text x="36" y="154" font-size="16" font-weight="650" fill="#e8efeb">Your app</text>
+<text x="36" y="177" font-size="13.5" fill="#a3b4ac">a photo</text>
+<path d="M132 159H174" fill="none" stroke="#a3b4ac" stroke-width="1.75" marker-end="url(#a)"/>
+<rect x="198" y="64" width="250" height="92" rx="10" fill="#17241e" stroke="#33423b" stroke-width="1.5"/>
+<text x="214" y="92" font-size="16" font-weight="650" fill="#e8efeb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">nsfw()</text>
+<text x="214" y="115" font-size="13.5" fill="#a3b4ac">Built in. About 0.4 seconds.</text>
+<text x="214" y="134" font-size="13.5" fill="#a3b4ac">Nudity and sexual content.</text>
+<rect x="198" y="172" width="250" height="92" rx="10" fill="#17241e" stroke="#33423b" stroke-width="1.5"/>
+<text x="214" y="200" font-size="16" font-weight="650" fill="#e8efeb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">openModel()</text>
+<text x="214" y="223" font-size="13.5" fill="#a3b4ac">An open model that you choose.</text>
+<text x="214" y="242" font-size="13.5" fill="#a3b4ac">Seconds, for background checks.</text>
+<rect x="496" y="110" width="108" height="108" rx="10" fill="#17241e" stroke="#33423b" stroke-width="1.5"/>
+<text x="512" y="138" font-size="16" font-weight="650" fill="#e8efeb">Decision</text>
+<text x="512" y="161" font-size="13.5" fill="#a3b4ac">allow</text>
+<text x="512" y="180" font-size="13.5" fill="#a3b4ac">review</text>
+<text x="512" y="199" font-size="13.5" fill="#a3b4ac">block</text>
+<path d="M448 110C476 110 468 146 494 148" fill="none" stroke="#a3b4ac" stroke-width="1.75" marker-end="url(#a)"/>
+<path d="M448 218C476 218 468 182 494 180" fill="none" stroke="#a3b4ac" stroke-width="1.75" marker-end="url(#a)"/>
+<rect x="690" y="16" width="210" height="86" rx="10" fill="#17241e" stroke="#33423b" stroke-width="1.5"/>
+<text x="706" y="44" font-size="16" font-weight="650" fill="#e8efeb">Hugging Face</text>
+<text x="706" y="67" font-size="13.5" fill="#a3b4ac">Sends the model file.</text>
+<text x="706" y="86" font-size="13.5" fill="#a3b4ac">Never gets a photo.</text>
+<path d="M690 59H626" fill="none" stroke="#a3b4ac" stroke-width="1.75" marker-end="url(#a)"/>
+<rect x="690" y="118" width="210" height="72" rx="10" fill="#17241e" stroke="#6d7f76" stroke-width="1.5" stroke-dasharray="5 5"/>
+<text x="706" y="146" font-size="16" font-weight="650" fill="#e8efeb">Your own server</text>
+<text x="706" y="169" font-size="13.5" fill="#a3b4ac">Gets photos if you add one.</text>
+<path d="M624 154H688" fill="none" stroke="#a3b4ac" stroke-width="1.75" marker-end="url(#a)" stroke-dasharray="5 5"/>
+<rect x="690" y="206" width="210" height="72" rx="10" fill="#17241e" stroke="#6d7f76" stroke-width="1.5" stroke-dasharray="5 5"/>
+<text x="706" y="234" font-size="16" font-weight="650" fill="#e8efeb">OpenAI</text>
+<text x="706" y="257" font-size="13.5" fill="#a3b4ac">Gets photos if you add it.</text>
+<path d="M624 242H688" fill="none" stroke="#a3b4ac" stroke-width="1.75" marker-end="url(#a)" stroke-dasharray="5 5"/>
+</svg>

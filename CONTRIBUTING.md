@@ -7,10 +7,11 @@ npm run check      # tests, types and lint
 npm run test:e2e   # the demo's whole flow on a local backend
 ```
 
-Two more, for changes to packaging or speed:
+Three more, for changes to packaging, open models or speed:
 
 ```sh
 npm run test:package                       # installs the packed npm file in a new app
+npm run test:open-model                    # the same, with a model from Hugging Face
 CONVEX_URL=https://... npm run bench       # times a deployed demo
 ```
 
@@ -21,8 +22,20 @@ Please add a test that fails without your fix.
 - `src/client`: the `Moderation` class and the models people import.
 - `src/component`: the component. `check.ts` runs models, `items.ts` keeps
   decisions, `nsfw.ts` calls the engine.
+- `src/onnx.ts`: `openModel()`, for open models in a Node.js action. It is a
+  separate import, because `onnxruntime-web` and `sharp` are large and optional.
 - `engine`: the image model in Rust.
 - `example`: the demo.
+- `examples`: an app with an open model, and a server to host one yourself.
+
+## Why policies hold functions
+
+Convex 1.52 can bind a function to a component in `app.use`, with `v.function()`
+in the component's `env`. We looked at that for `onDecision` and custom models,
+and kept them in the policy. A binding is one function for the whole component,
+while each policy has its own callback and models. It would split a policy over
+two files, and it would raise the oldest supported Convex from 1.47 to 1.52.
+TypeScript already checks the arguments of what you pass.
 
 ## The engine
 

@@ -24,27 +24,33 @@ import {
   nsfw,
   openai,
   rules,
-  vScores,
+  customModelReturns,
   type Outcome,
   type Policy,
 } from "./index.js";
 import { register } from "../test.js";
 
+/** Decisions that make `onDecision` throw, as a bug in the app would. */
+const bugs = new Set<string>();
+const heard = vi.fn();
+
 const app = {
   onDecision: internalMutationGeneric({
     args: decisionArgs,
     handler: async (ctx, decided) => {
+      heard(decided.decision);
       await ctx.db.insert("decisions", decided);
-      if (decided.id === "broken") throw new Error("The app has a bug");
+      if (bugs.has(decided.decision)) throw new Error("The app has a bug");
     },
   }),
   countWords: internalActionGeneric({
     args: customModelArgs,
-    returns: vScores,
+    returns: customModelReturns,
     handler: async (_ctx, { text = "", image }) => {
       if (image) throw new Error("This model only asked for text");
       if (text === "crash") throw new Error("Model is down");
       if (text === "no number") return { words: NaN };
+      if (text === "gibberish") return null;
       return { words: text.split(" ").length / 10 };
     },
   }),
@@ -104,6 +110,8 @@ function setup(options: { nsfw?: number; policy?: Partial<Policy> } = {}) {
 const words = (count: number) => Array(count).fill("word").join(" ");
 
 beforeEach(() => {
+  bugs.clear();
+  heard.mockClear();
   vi.useFakeTimers();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -157,6 +165,9 @@ describe("check", () => {
       expect(
         await moderation.check(ctx, "text", { text: "no number" }),
       ).toMatchObject({ decision: "review", error: "unavailable" });
+      expect(
+        await moderation.check(ctx, "text", { text: "gibberish" }),
+      ).toMatchObject({ decision: "review", error: "unsupported" });
     });
   });
 
@@ -336,17 +347,6 @@ describe("submit", () => {
     expect(await told()).toEqual([["a", "review", "model"]]);
   });
 
-  test("keeps the decision when onDecision throws", async () => {
-    const { t, moderation, settled, told, get } = setup();
-    await t.run(
-      async (ctx) =>
-        await moderation.submit(ctx, "text", "broken", { text: words(9) }),
-    );
-    await settled();
-    expect(await get("text", "broken")).toMatchObject({ decision: "block" });
-    expect(await told()).toEqual([]);
-  });
-
   test("forgets removed items, even while they are being checked", async () => {
     const { t, moderation, settled, told, get, list } = setup();
     await t.run(async (ctx) => {
@@ -360,6 +360,93 @@ describe("submit", () => {
     expect(await list("block")).toEqual([]);
     expect(await told()).toEqual([]);
   });
+});
+
+describe("when onDecision throws", () => {
+  const start = async () => {
+    const parts = setup();
+    const { t, moderation, get } = parts;
+    const submit = (count: number) =>
+      t.run(
+        async (ctx) =>
+          await moderation.submit(ctx, "text", "a", { text: words(count) }),
+      );
+    const resolve = async (decision: "allow" | "block") => {
+      const { version } = (await get("text", "a"))!;
+      await t.run(
+        async (ctx) =>
+          await moderation.resolve(ctx, "text", "a", { version, decision }),
+      );
+    };
+    await submit(1);
+    await parts.settled();
+    expect(await parts.told()).toEqual([["a", "allow", "model"]]);
+    heard.mockClear();
+    return { ...parts, submit, resolve };
+  };
+
+  test("keeps the decision, tries for a day, then stops", async () => {
+    const { get, told, settled, resolve } = await start();
+    bugs.add("block");
+    const began = Date.now();
+    await resolve("block");
+    expect(await get("text", "a")).toMatchObject({ decision: "block" });
+    await settled();
+    expect(heard).toHaveBeenCalledTimes(10);
+    expect((Date.now() - began) / 3_600_000).toBeCloseTo(24.3, 0);
+    expect(await get("text", "a")).toMatchObject({ decision: "block" });
+    expect(await told()).toEqual([["a", "allow", "model"]]);
+  });
+
+  test("tells the app once it works again", async () => {
+    const { t, told, settled, resolve, list } = await start();
+    bugs.add("block");
+    await resolve("block");
+    await vi.advanceTimersByTimeAsync(1500);
+    await t.finishInProgressScheduledFunctions();
+    expect(heard).toHaveBeenCalledTimes(2);
+    bugs.clear();
+    await settled();
+    expect(heard).toHaveBeenCalledTimes(3);
+    expect(await told()).toEqual([
+      ["a", "allow", "model"],
+      ["a", "block", "human"],
+    ]);
+    expect(await list("block")).toHaveLength(1);
+  });
+
+  test("never sends a decision that was replaced", async () => {
+    const { told, settled, resolve } = await start();
+    bugs.add("block");
+    await resolve("block");
+    await resolve("allow");
+    bugs.clear();
+    await settled();
+    expect(await told()).toEqual([
+      ["a", "allow", "model"],
+      ["a", "allow", "human"],
+    ]);
+  });
+
+  test.each(["submitted again", "removed"])(
+    "says nothing about content that was %s",
+    async (how) => {
+      const { t, moderation, told, settled, resolve, submit } = await start();
+      bugs.add("block");
+      await resolve("block");
+      bugs.clear();
+      if (how === "removed") {
+        await t.run(async (ctx) => await moderation.remove(ctx, "text", "a"));
+      } else {
+        await submit(6);
+      }
+      await settled();
+      expect(await told()).toEqual([
+        ["a", "allow", "model"],
+        ...(how === "removed" ? [] : [["a", "review", "model"]]),
+      ]);
+    },
+  );
 });
 
 describe("reports and people", () => {

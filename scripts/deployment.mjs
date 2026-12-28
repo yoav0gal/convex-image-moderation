@@ -9,7 +9,7 @@ export const api = anyApi;
 export function connect() {
   let url = process.env.CONVEX_URL;
   if (!url) {
-    const env = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+    const env = readFileSync(".env.local", "utf8");
     url = /^(?:VITE_)?CONVEX_URL=(\S+)/m.exec(env)?.[1];
   }
   if (!url) throw new Error("Set CONVEX_URL or run `npx convex dev` first");

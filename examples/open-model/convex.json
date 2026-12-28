@@ -1,0 +1,6 @@
+{
+  "node": {
+    "defaultMemoryMb": 2048,
+    "externalPackages": ["onnxruntime-web", "sharp"]
+  }
+}

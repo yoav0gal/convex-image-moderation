@@ -17,6 +17,8 @@ export default defineSchema({
     reports: v.number(),
     /** How often a person has decided, so an old verdict cannot be replayed. */
     verdicts: v.number(),
+    /** The next try at telling the app, after its `onDecision` threw. */
+    retry: v.optional(v.id("_scheduled_functions")),
     /** What is being checked. Deleted as soon as there is a decision. */
     job: v.optional(
       v.object({

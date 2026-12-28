@@ -160,11 +160,17 @@ async function ask(
       const handle = model.handle as FunctionHandle<
         "action",
         Content,
-        Record<string, number>
+        Record<string, number> | null
       >;
-      return {
-        scores: await ctx.runAction(handle, only(content, model.reads)),
-      };
+      try {
+        const scores = await ctx.runAction(handle, only(content, model.reads));
+        return scores ? { scores } : { error: "unsupported" };
+      } catch (error) {
+        // Node.js actions take 5 MiB, so trying again would not help.
+        if (/arguments size is too large/.test(String(error)))
+          return { error: "too_large" };
+        throw error;
+      }
     }
   }
 }

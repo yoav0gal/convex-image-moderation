@@ -22,9 +22,9 @@ import {
 
 export {
   customModelArgs,
+  customModelReturns,
   decisionArgs,
   vDecision,
-  vScores,
 } from "../shared.js";
 export type { Decision, ModerationError, Outcome, Source } from "../shared.js";
 export type { ComponentApi };
@@ -44,7 +44,7 @@ type CustomModel = FunctionReference<
   "action",
   FunctionVisibility,
   { text?: string; image?: ArrayBuffer },
-  Record<string, number>
+  Record<string, number> | null
 >;
 type OnDecision = FunctionReference<
   "mutation",
@@ -77,7 +77,7 @@ export function nsfw({ review = 0.5, block = 0.85 }: Limits = {}): ModelSpec {
 
 /**
  * Checks text against rules you write as plain sentences. Runs on the Convex AI
- * Gateway with zero data retention, so it needs a paid Convex plan but no key.
+ * Gateway, which is asked not to keep the text. It needs a paid Convex plan but no key.
  */
 export function rules(
   rules: Record<string, string>,
@@ -117,8 +117,9 @@ export function openai({
 }
 
 /**
- * Scores content with an action of your own that returns `{ category: 0..1 }`.
- * `reads` says what it looks at, so content it ignores cannot pass unchecked.
+ * Scores content with an action of your own that returns `{ category: 0..1 }`,
+ * or null for a file it cannot read, which goes to review. `reads` says what it
+ * looks at, so content it ignores cannot pass unchecked.
  */
 export function custom(
   action: CustomModel,

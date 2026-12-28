@@ -6,7 +6,7 @@ export default defineSchema({
     author: v.string(),
     text: v.string(),
     image: v.optional(v.id("_storage")),
-    /** Only true once moderation allowed it. Everyone else sees nothing until then. */
+    /** Whether moderation allowed it, as far as `onDecision` knows. For finding posts fast. */
     visible: v.boolean(),
   })
     .index("by_visible", ["visible"])

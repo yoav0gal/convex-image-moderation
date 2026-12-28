@@ -30,6 +30,8 @@ const PURGE_BATCH = 200;
 const SHOWN_REPORTS = 10;
 const MAX_REASON_LENGTH = 1000;
 const MAX_REPORTER_LENGTH = 200;
+/** Each wait is four times the one before, so nine of them last about a day. */
+const CALLBACK_RETRIES = 9;
 
 const vStatus = v.union(v.literal("pending"), vDecision);
 const ref = { policy: v.string(), id: v.string() };
@@ -98,11 +100,13 @@ async function cancel(ctx: MutationCtx, item: Doc<"items">) {
 /** Saves a decision and tells the app in the same transaction. */
 async function settle(
   ctx: MutationCtx,
-  item: Pick<Doc<"items">, "_id" | "policy" | "key" | "reports" | "verdicts">,
+  item: Doc<"items">,
   decided: Outcome & { source: Source; by?: string; note?: string },
   onDecision: string | undefined,
 ) {
-  const { policy, key, reports, verdicts } = item;
+  const { policy, key, reports, verdicts, retry } = item;
+  // The app is about to hear something newer.
+  if (retry) await ctx.scheduler.cancel(retry);
   await ctx.db.replace("items", item._id, {
     policy,
     key,
@@ -112,12 +116,34 @@ async function settle(
   });
   if (!onDecision) return;
   const { by: _by, note: _note, ...told } = decided;
+  await tell(ctx, item._id, onDecision, { policy, id: key, ...told }, 0);
+}
+
+/** Calls `onDecision`, and tries again later if it throws. */
+async function tell(
+  ctx: MutationCtx,
+  itemId: Id<"items">,
+  onDecision: string,
+  decision: DecisionArgs,
+  retries: number,
+) {
   try {
     const handle = onDecision as FunctionHandle<"mutation", DecisionArgs>;
-    await ctx.runMutation(handle, { policy, id: key, ...told });
+    await ctx.runMutation(handle, decision);
   } catch (error) {
     // The app's writes roll back; the decision must not go with them.
-    console.error(`onDecision failed for ${policy} "${key}"`, error);
+    const last = retries === CALLBACK_RETRIES;
+    console.error(
+      `onDecision failed for ${decision.policy} "${decision.id}", ${last ? "and will not be tried again" : "will try again"}`,
+      error,
+    );
+    if (last) return;
+    const retry = await ctx.scheduler.runAfter(
+      1000 * 4 ** retries,
+      internal.items.retell,
+      { itemId, onDecision, retries: retries + 1 },
+    );
+    await ctx.db.patch("items", itemId, { retry });
   }
 }
 
@@ -137,6 +163,7 @@ async function forget(ctx: MutationCtx, ref: Ref) {
   const item = await find(ctx, ref);
   if (!item) return;
   await cancel(ctx, item);
+  if (item.retry) await ctx.scheduler.cancel(item.retry);
   await ctx.db.delete("items", item._id);
   await purgeReports(ctx, item._id);
 }
@@ -220,6 +247,32 @@ export const complete = internalMutation({
   },
 });
 
+/** Tells the app the current decision, after it failed to take it earlier. */
+export const retell = internalMutation({
+  args: {
+    itemId: v.id("items"),
+    onDecision: v.string(),
+    retries: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { itemId, onDecision, retries }) => {
+    const item = await ctx.db.get("items", itemId);
+    // Submitting again or removing deletes the item, so there is nothing to tell.
+    if (!item || item.decision === "pending" || item.decision === "unknown")
+      return null;
+    await ctx.db.patch("items", itemId, { retry: undefined });
+    const { policy, key: id, decision, source, scores, reasons, error } = item;
+    await tell(
+      ctx,
+      itemId,
+      onDecision,
+      { policy, id, decision, source, scores, reasons, error },
+      retries,
+    );
+    return null;
+  },
+});
+
 export const get = query({
   args: ref,
   returns: v.union(vStanding, v.null()),
@@ -260,6 +313,7 @@ export const list = query({
           _creationTime,
           key,
           job: _job,
+          retry: _retry,
           reports,
           verdicts: _verdicts,
           ...rest

@@ -66,6 +66,8 @@ export const customModelArgs = {
   image: v.optional(v.bytes()),
 };
 export const vScores = v.record(v.string(), v.number());
+/** What it returns: scores from 0 to 1, or null for a file it cannot read. */
+export const customModelReturns = v.union(vScores, v.null());
 
 /** What a model says about content before any limits apply. */
 export type Scored =

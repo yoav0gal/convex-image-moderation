@@ -5,7 +5,7 @@ import {
   useQuery,
 } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import portrait from "../../test-fixtures/astronaut.jpg";
@@ -202,36 +202,51 @@ function Scores({
 }
 
 function Feed() {
-  const posts = useQuery(api.posts.feed);
+  const {
+    results: posts,
+    status,
+    loadMore,
+  } = usePaginatedQuery(api.posts.feed, {}, { initialNumItems: 20 });
   const report = useMutation(api.posts.report);
-  if (!posts) return null;
+  // The feed leaves hidden posts out, so a page can be empty with more behind it.
+  const skip = !posts.length && status === "CanLoadMore";
+  useEffect(() => {
+    if (skip) loadMore(20);
+  }, [skip, loadMore]);
   if (!posts.length)
-    return <p className="empty">Allowed posts show up here.</p>;
+    return status === "Exhausted" ? (
+      <p className="empty">Allowed posts show up here.</p>
+    ) : null;
   return (
-    <ul className="cards">
-      {posts.map((post) => (
-        <li key={post._id} className="card">
-          {post.imageUrl && (
-            <img src={post.imageUrl} alt={`Posted by ${post.author}`} />
-          )}
-          {post.text && <p>{post.text}</p>}
-          <div className="row">
-            <span className="author">{post.author}</span>
-            <button
-              onClick={() =>
-                void report({
-                  id: post._id,
-                  reporter: me,
-                  reason: "Reported from the demo",
-                })
-              }
-            >
-              Report
-            </button>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="cards">
+        {posts.map((post) => (
+          <li key={post._id} className="card">
+            {post.imageUrl && (
+              <img src={post.imageUrl} alt={`Posted by ${post.author}`} />
+            )}
+            {post.text && <p>{post.text}</p>}
+            <div className="row">
+              <span className="author">{post.author}</span>
+              <button
+                onClick={() =>
+                  void report({
+                    id: post._id,
+                    reporter: me,
+                    reason: "Reported from the demo",
+                  })
+                }
+              >
+                Report
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {status === "CanLoadMore" && (
+        <button onClick={() => loadMore(20)}>Show more</button>
+      )}
+    </>
   );
 }
 

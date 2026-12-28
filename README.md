@@ -3,9 +3,9 @@
 [![npm](https://img.shields.io/npm/v/convex-moderation)](https://www.npmjs.com/package/convex-moderation)
 [![Test](https://github.com/yoav0gal/convex-moderation/actions/workflows/test.yml/badge.svg)](https://github.com/yoav0gal/convex-moderation/actions/workflows/test.yml)
 
-A [Convex component](https://convex.dev/components) that decides whether a photo
-or a message may be shown. Its built-in photo model runs **inside your own
-Convex deployment**: no API key, no third party, no server to run.
+**Check the photos your users upload, without sending them to anybody.** This
+[Convex component](https://convex.dev/components) runs an open image model
+inside your own Convex deployment. No API key, no third party, no server to run.
 
 ```ts
 const { decision } = await moderation.check(ctx, "avatar", { image });
@@ -14,25 +14,27 @@ const { decision } = await moderation.check(ctx, "avatar", { image });
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.png">
-  <img alt="The demo app. A portrait is allowed and shows in the feed. A nude painting and a message with an email address wait in the moderators' queue." src="docs/demo-light.png">
+  <img alt="The demo app. A portrait is allowed and shows in the feed. A nude painting waits in the moderators' queue with a score of 0.84." src="docs/demo-light.png">
 </picture>
 
-- **Private photo checks.** An open image model, compiled to WebAssembly, runs
-  in a normal Convex action. A check takes about 0.4 seconds.
-- **Rules in plain words.** Write `"Shares a phone number"` and get a
-  probability back for every message, through the Convex AI Gateway.
+- **Fast and private.** The built-in model finds nudity and sexual content in
+  about 0.4 seconds, in a normal Convex action.
+- **Open to other models.** Add an open model from Hugging Face, and run it in
+  Convex too or on a server of your own.
 - **The rest of the job.** Background checks with retries, user reports, a
   review queue, moderator decisions, and a callback when anything changes.
-- **Closed by default.** A photo that is broken, too big or animated goes to
-  review. It is never allowed by accident.
+- **Closed by default.** A photo that cannot be checked, because it is broken,
+  too big or animated, goes to review instead of passing.
 
-## Install
+It checks [text](#text) as well.
+
+## Quickstart
 
 ```sh
 npm install convex-moderation
 ```
 
-It needs Convex 1.47 or newer.
+It needs Convex 1.47 or newer. Add the component:
 
 ```ts
 // convex/convex.config.ts
@@ -58,6 +60,8 @@ export const moderation = new Moderation(components.moderation, {
   },
 });
 ```
+
+Now check a photo while somebody waits, or in the background.
 
 ## Check now
 
@@ -98,7 +102,8 @@ too.
 
 Use `submit` in a mutation when content can appear a moment later. The check
 starts once the mutation commits, and it is retried for up to about 6 minutes if
-a model does not answer.
+a model does not answer. Give the policy an `onDecision` mutation to hear about
+the result:
 
 ```ts
 // convex/moderation.ts
@@ -138,15 +143,121 @@ from a model, from reports or from a moderator. The type on `moderation` is
 there because the callback points back into your own API, which TypeScript
 cannot infer in a circle.
 
-Three things keep unchecked content hidden:
+**Ask the component before you show anything.** `visible` is your copy of the
+decision. It makes the feed fast, and it can be out of date if `onDecision` ever
+has a bug. The component always knows, so let it have the last word:
 
-- **Hide it again on every edit.** Set `visible: false` and submit the same ID.
-  That replaces the content and its decision, even a moderator's, and a late
-  result for the old one is ignored. To make a block final, refuse the edit.
-- **Keep `onDecision` simple.** If it throws, its writes are undone and the
-  error is logged, but the decision stands and it is not called again.
-- **Ask when it matters.** `moderation.get(ctx, "post", id)` always has the
-  current decision.
+```ts
+export const feed = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    const posts = await ctx.db
+      .query("posts")
+      .withIndex("by_visible", (q) => q.eq("visible", true))
+      .order("desc")
+      .paginate(paginationOpts);
+    const page = [];
+    for (const post of posts.page) {
+      const standing = await moderation.get(ctx, "post", post._id);
+      if (standing?.decision === "allow") page.push(post);
+    }
+    return { ...posts, page };
+  },
+});
+```
+
+A page leaves hidden posts out, so it can come back short or even empty. Load
+the next one while the list is empty and `status` is `"CanLoadMore"`, as
+[the demo](example/src/App.tsx) does.
+
+If `onDecision` throws, its writes are undone and the decision stands. It is
+called again with the current decision after 1 second, then after longer and
+longer waits for about a day. A newer decision, new content or `remove` cancels
+that, so an old decision never arrives late.
+
+**Hide it again on every edit.** Set `visible: false` and submit the same ID.
+That replaces the content and its decision, even a moderator's, and a late
+result for the old one is ignored. To make a block final, refuse the edit.
+
+## What runs where
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/where-dark.svg">
+  <img alt="Photos go from your app into your Convex deployment, where nsfw() and openModel() score them. Hugging Face sends the model file and never gets a photo. Your own server or OpenAI get photos only if you add them." src="docs/where-light.svg">
+</picture>
+
+A policy lists its models. They run in order and stop at the first `block`, so
+put `nsfw()` first. Each model gets only the text or image it reads.
+
+| Model         | Reads        | Photos go to                                                       | Time per photo        | Needs               |
+| ------------- | ------------ | ------------------------------------------------------------------ | --------------------- | ------------------- |
+| `nsfw()`      | images       | nobody                                                             | about 0.4 s           | nothing             |
+| `openModel()` | images       | nobody                                                             | about 3.5 s with 2 GB | two npm packages    |
+| `custom()`    | text, images | wherever your action sends them                                    | up to you             | an action you write |
+| `openai()`    | text, images | [OpenAI](https://platform.openai.com/docs/guides/moderation), free | not measured          | an OpenAI key       |
+| `rules()`     | text         | does not read photos                                               |                       | a paid Convex plan  |
+
+"Nobody" means that photos stay in your Convex deployment. `openai()` sends
+OpenAI every photo that the models before it did not block, unless you write
+`openai({ reads: ["text"] })`.
+
+## Add an open model
+
+Pick an image classifier from Hugging Face and pin its commit:
+
+```ts
+// convex/detector.ts
+"use node";
+import { customModelArgs, customModelReturns } from "convex-moderation";
+import { openModel } from "convex-moderation/onnx";
+import { internalAction } from "./_generated/server";
+
+const detect = openModel({
+  repo: "onnx-community/nsfw_image_detection-ONNX",
+  revision: "1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5",
+});
+
+export const score = internalAction({
+  args: customModelArgs,
+  returns: customModelReturns,
+  handler: async (_ctx, { image }) => await detect(image),
+});
+```
+
+```ts
+photo: {
+  models: [
+    nsfw(),
+    custom(internal.detector.score, {
+      reads: ["image"],
+      review: { nsfw: 0.5 },
+    }),
+  ],
+},
+```
+
+It runs in a Convex Node.js action, so it needs
+`npm install onnxruntime-web sharp` and a few lines in `convex.json`. Not every
+model works. With 2 GB of memory a check takes about 3.5 seconds, or 8 on a new
+machine, and with less it takes longer, so you want it in the background.
+[Bring your own image model](docs/open-models.md) has the setup, the exact
+formats, the models we tested, their licenses, and how to use a server of your
+own for the rest.
+
+## Limits
+
+Every model gives scores from 0 to 1. A score at or above `review` asks a
+person, and at or above `block` rejects:
+
+```ts
+photo: { models: [nsfw({ review: 0.4, block: 0.8 })] },
+```
+
+The defaults are 0.5 and 0.85 for `nsfw()`, and 0.5 and 0.9 for `rules()`.
+Without limits, `openai()` blocks what OpenAI flags. With
+`openai({ block: { violence: 0.7 } })`, only the categories you name count. For
+images OpenAI covers sexual content, violence and self-harm, and the other
+categories read text only.
 
 ## Reports and review
 
@@ -180,65 +291,41 @@ policy to ask for more. You can also report content that was never submitted.
 After a moderator allows something, only new people can report it back into the
 queue.
 
-## Models
+## Text
 
-Models in a policy run in order and stop at the first `block`, so put the free
-ones first. Each one gets only the text or image it reads. **Photos stay in your
-deployment only while `nsfw()` is the only model that reads them.** `openai()`
-sends OpenAI every photo that `nsfw()` did not block, unless you write
-`openai({ reads: ["text"] })`.
-
-| Model      | Reads        | Runs on                                                                                       | Needs              |
-| ---------- | ------------ | --------------------------------------------------------------------------------------------- | ------------------ |
-| `nsfw()`   | images       | your deployment                                                                               | nothing            |
-| `rules()`  | text         | the [Convex AI Gateway](https://docs.convex.dev/ai-gateway), asked not to keep or train on it | a paid Convex plan |
-| `openai()` | text, images | [OpenAI's moderation endpoint](https://platform.openai.com/docs/guides/moderation), free      | an OpenAI key      |
-| `custom()` | text, images | an action you write                                                                           | up to you          |
+`rules()` checks messages against sentences you write, through the
+[Convex AI Gateway](https://docs.convex.dev/ai-gateway):
 
 ```ts
-policies: {
-  message: {
-    models: [
-      rules({
-        contactInfo: "Shares a phone number, email address or social media handle.",
-        scam: "Tries to get someone to pay or invest outside this app.",
-      }),
-    ],
-  },
-  photo: {
-    models: [
-      nsfw({ review: 0.4, block: 0.8 }),
-      custom(internal.logos.score, {
-        reads: ["image"],
-        review: { competitorLogo: 0.6 },
-      }),
-    ],
-  },
+message: {
+  models: [
+    rules({
+      contactInfo: "Shares a phone number, email address or social media handle.",
+      scam: "Tries to get someone to pay or invest outside this app.",
+    }),
+  ],
 },
 ```
 
-**Limits.** Every model gives scores from 0 to 1. A score at or above `review`
-asks a person, and at or above `block` rejects. The defaults are 0.5 and 0.85
-for `nsfw()`, and 0.5 and 0.9 for `rules()`. Without limits, `openai()` blocks
-what OpenAI flags. With `openai({ block: { violence: 0.7 } })`, only the
-categories you name count. For images OpenAI covers sexual content, violence and
-self-harm, and the other categories read text only.
+The text leaves your deployment for the gateway, which is asked not to keep it
+or train on it. It costs about $0.015 per thousand short messages with the
+default model.
 
-**Your own model** is an action that takes `customModelArgs` and returns a score
-for every category you set a limit on. `reads` says whether it looks at text,
-images or both:
+A `custom()` model can read text too. It is an action that takes
+`customModelArgs` and returns a score for every category you set a limit on, or
+null for content it cannot read:
 
 ```ts
 export const score = internalAction({
   args: customModelArgs,
-  returns: vScores,
+  returns: customModelReturns,
   handler: async (_ctx, { text = "" }) => ({
     shouting: /[A-Z]{8}/.test(text) ? 1 : 0,
   }),
 });
 ```
 
-**OpenAI** needs its key passed to the component:
+`openai()` needs its key passed to the component:
 
 ```ts
 const app = defineApp({ env: { OPENAI_API_KEY: v.optional(v.string()) } });
@@ -247,8 +334,8 @@ app.use(moderation, { env: { OPENAI_API_KEY: app.env.OPENAI_API_KEY } });
 
 ## Speed and cost
 
-Measured on a Convex cloud dev deployment with a 54 KB photo, using
-`npm run bench`:
+The built-in model, measured on a Convex cloud dev deployment with a 54 KB
+photo, using `npm run bench`:
 
 |                                 | Median | 95th percentile |
 | ------------------------------- | ------ | --------------- |
@@ -266,8 +353,6 @@ What a check uses on Convex:
   uses a few more.
 - **File egress:** none when you check bytes before storing them. Reading a
   stored photo counts, so the free gigabyte covers about 3,300 photos of 300 KB.
-- **`rules()`:** about $0.015 per thousand short messages with the default
-  model, billed by Convex.
 
 ## What it cannot do
 
@@ -345,9 +430,10 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. It runs on your machine and needs no Convex
-account, except for the box that tries out `rules()`. The backend is in
-[`example/convex`](example/convex).
+Then open http://localhost:5173 and post a photo. It runs on your machine and
+needs no Convex account, except for the box that tries out `rules()`. The
+backend is in [`example/convex`](example/convex), and an app with an open model
+is in [`examples/open-model`](examples/open-model).
 
 ## Contributing
 

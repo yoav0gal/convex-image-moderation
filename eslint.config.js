@@ -15,6 +15,8 @@ export default [
       "*.config.{js,mjs,cjs,ts,tsx}",
       "example/**/*.config.{js,mjs,cjs,ts,tsx}",
       "**/_generated/",
+      // Typechecked and run by scripts/test-open-model.mjs instead.
+      "examples/**",
     ],
   },
   {

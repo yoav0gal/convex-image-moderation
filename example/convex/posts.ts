@@ -46,19 +46,23 @@ export const onDecision = internalMutation({
 });
 
 export const feed = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
     const posts = await ctx.db
       .query("posts")
       .withIndex("by_visible", (q) => q.eq("visible", true))
       .order("desc")
-      .take(20);
-    return await Promise.all(
-      posts.map(async ({ image, ...post }) => ({
-        ...post,
-        imageUrl: image && (await ctx.storage.getUrl(image)),
-      })),
-    );
+      .paginate(paginationOpts);
+    const page = [];
+    for (const { image, ...post } of posts.page) {
+      // `visible` finds posts fast, but the component has the last word. If
+      // `onDecision` ever fails, `visible` is out of date and this is not.
+      const standing = await moderation.get(ctx, "post", post._id);
+      if (standing?.decision !== "allow") continue;
+      const imageUrl = image && (await ctx.storage.getUrl(image));
+      page.push({ ...post, imageUrl });
+    }
+    return { ...posts, page };
   },
 });
 
