@@ -1,7 +1,5 @@
 # Convex Image Moderation
 
-[![Test](https://github.com/yoav0gal/convex-image-moderation/actions/workflows/test.yml/badge.svg)](https://github.com/yoav0gal/convex-image-moderation/actions/workflows/test.yml)
-
 <!-- START: Include on https://convex.dev/components -->
 
 <p>
