@@ -6,8 +6,8 @@
 
 <p>
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/contact-sheet-still.webp">
-    <img alt="A contact sheet of twelve photos that are checked one by one. Ten space photos get a green circle and scores of 0.12 or less. One blurred painting gets a yellow question mark at 0.84, and another a red cross at 0.93." src="docs/contact-sheet.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/contact-sheet-still.webp">
+    <img alt="A contact sheet of twelve photos that are checked one by one. Ten space photos get a green circle and scores of 0.12 or less. One blurred painting gets a yellow question mark at 0.84, and another a red cross at 0.93." src="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/contact-sheet.webp">
   </picture>
 </p>
 
@@ -129,8 +129,8 @@ blocks. So what a built-in model blocks never leaves your deployment.
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/where-dark.svg">
-    <img alt="Photos go from your app into your Convex deployment, where quick(), nsfw() and openModel() check them. Hugging Face sends a model file and never gets a photo. Decision models, OpenAI and your own server get photos only if you add them." src="docs/where-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/where-dark.svg">
+    <img alt="Photos go from your app into your Convex deployment, where quick(), nsfw() and openModel() check them. Hugging Face sends a model file and never gets a photo. Decision models, OpenAI and your own server get photos only if you add them." src="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/where-light.svg">
   </picture>
 </p>
 
@@ -216,7 +216,8 @@ export const feed = query({
 
 A page leaves hidden posts out, so it can come back short or even empty. Load
 the next one while the list is empty and `status` is `"CanLoadMore"`, as
-[the demo](example/src/App.tsx) does.
+[the demo](https://github.com/yoav0gal/convex-image-moderation/blob/main/example/src/App.tsx)
+does.
 
 If `onDecision` throws, its writes are undone and the decision stands. It is
 called again with the current decision after 1 second, then after longer and
@@ -276,7 +277,8 @@ need to:
 For profile photos and logos, `[quick(), nsfw()]` with reports is a reasonable
 start. For a public feed, where people post anything, add `storeRules`. It finds
 much more, and sends the content to an outside model.
-[What the app stores ask for](docs/app-stores.md) goes through it line by line.
+[What the app stores ask for](https://github.com/yoav0gal/convex-image-moderation/blob/main/docs/app-stores.md)
+goes through it line by line.
 
 ## Models
 
@@ -307,10 +309,10 @@ sentence, and any of them on the
 
 <p>
   <picture>
-    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/playground-dark-still.webp">
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/playground-light-still.webp">
-    <source media="(prefers-color-scheme: dark)" srcset="docs/playground-dark.webp">
-    <img alt="The demo's playground. A photo of an astronaut next to a flag is blocked by the rule 'Shows a flag', allowed by 'Shows a weapon', and allowed by quick()." src="docs/playground-light.webp">
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/playground-dark-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/playground-light-still.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/playground-dark.webp">
+    <img alt="The demo's playground. A photo of an astronaut next to a flag is blocked by the rule 'Shows a flag', allowed by 'Shows a weapon', and allowed by quick()." src="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/playground-light.webp">
   </picture>
 </p>
 
@@ -329,7 +331,8 @@ listing: {
 The host gets a small copy of the photo. The gateway is asked to use only hosts
 with a zero-data-retention policy that do not train on what they get. Convex
 still keeps usage and billing records. A thousand photos cost from about $0.04.
-[Decision models](docs/decision-models.md) compares the ones we ran on photos.
+[Decision models](https://github.com/yoav0gal/convex-image-moderation/blob/main/docs/decision-models.md)
+compares the ones we ran on photos.
 
 `storeRules` is a set of rules for what the App Store and Google Play want kept
 out: sexual content, violence, hate, extremism, encouraging self-harm,
@@ -356,8 +359,9 @@ const detect = openModel({
 ```
 
 This one takes about half a second, or 6 on a new machine. Not every model
-works. [Bring your own image model](docs/open-models.md) has the setup, the ones
-we tested and their licenses.
+works.
+[Bring your own image model](https://github.com/yoav0gal/convex-image-moderation/blob/main/docs/open-models.md)
+has the setup, the ones we tested and their licenses.
 
 ### Your own check
 
@@ -438,13 +442,13 @@ Read this before you rely on it.
 
 A check with both built-in models takes about 0.7 seconds and four function
 calls, so the free plan's million calls a month cover about 250,000 photos.
-[How it works](docs/how-it-works.md) has every measurement, how to make it
-faster, and how the models run.
+[How it works](https://github.com/yoav0gal/convex-image-moderation/blob/main/docs/how-it-works.md)
+has every measurement, how to make it faster, and how the models run.
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
-    <img alt="Median time for one photo: quick() 0.36 seconds, rules() with a decision model 0.41, openModel() with a small model 0.52, nsfw() 0.54, and quick() and nsfw() together 0.73. About 0.15 seconds of each is the network." src="docs/speed-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/speed-dark.svg">
+    <img alt="Median time for one photo: quick() 0.36 seconds, rules() with a decision model 0.41, openModel() with a small model 0.52, nsfw() 0.54, and quick() and nsfw() together 0.73. About 0.15 seconds of each is the network." src="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/speed-light.svg">
   </picture>
 </p>
 
@@ -471,7 +475,7 @@ call a real API there.
 
 The [online demo](https://fortunate-turtle-145.convex.site) checks one photo
 with the two built-in models and stores nothing. Its code is in
-[`examples/live-demo`](examples/live-demo).
+[`examples/live-demo`](https://github.com/yoav0gal/convex-image-moderation/tree/main/examples/live-demo).
 
 The full example adds posts, reports and a review queue:
 
@@ -485,13 +489,14 @@ npm run dev
 Then open http://localhost:5173 and post a photo. It runs on your machine and
 needs no Convex account. Decision models do, and they are off until you run
 `npx convex env set DECISION_MODELS on`. The backend is in
-[`example/convex`](example/convex), and an app with an open model is in
-[`examples/open-model`](examples/open-model).
+[`example/convex`](https://github.com/yoav0gal/convex-image-moderation/tree/main/example/convex),
+and an app with an open model is in
+[`examples/open-model`](https://github.com/yoav0gal/convex-image-moderation/tree/main/examples/open-model).
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.png">
-    <img alt="The demo app. A portrait is allowed and shows in the feed. A nude painting waits in the moderators' queue with a score of 0.84." src="docs/demo-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/demo-dark.png">
+    <img alt="The demo app. A portrait is allowed and shows in the feed. A nude painting waits in the moderators' queue with a score of 0.84." src="https://raw.githubusercontent.com/yoav0gal/convex-image-moderation/main/docs/demo-light.png">
   </picture>
 </p>
 
